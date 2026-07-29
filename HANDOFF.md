@@ -82,7 +82,15 @@ CSS grid / flex 子项默认 `min-height: auto`，对 `<img>` 会取其**固有�
 层级深度由 `core.folderDepths()` 单独算成 Map，不写回 Eagle 实例。
 有一条测试断言 `flat[1] === folderTree[0].children[0]` 锁住这一点。
 
-### 0.4 预览面板验证不了这个插件
+### 0.4 交互自查用 dev.html，不要再依赖预览面板
+
+**现已有解**：`node dev-server.js` 起本地服务后访问 `/dev.html`，
+它读取 index.html 并注入 `js/dev-eagle.js`（假 eagle API + 8 位画师种子数据，
+覆盖无来源 / 0 作品 / 多来源折叠 / 深色插画 / 久未检查 / 未读更新等边界）。
+改界面后先在这里自查交互，再请用户真机确认观感。`?reset=1` 重置种子。
+注意 dev-eagle.js 只由 dev-server 注入，index.html 永远不加载它。
+
+#### 原始限制（仍适用于直接打开文件的场景）
 
 `index.html` 在项目目录之外，Claude Code 的预览面板只渲染静态快照，跑不了 JS。
 本轮所有界面改动**只做了机械验证**（`node --check`、CSS 括号平衡、56 项测试），
