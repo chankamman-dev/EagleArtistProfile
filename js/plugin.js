@@ -3125,6 +3125,10 @@
         closeDrawer();
       }
     });
+    // 遮罩点击关闭。此前刻意禁用以防误关，但那让出口只剩一个按钮 ——
+    // 按钮一旦被遮住（顶栏改 fixed 时就发生过）用户就被彻底困住。
+    // 有未保存改动时 closeDrawer 内部仍会确认，误关风险由那道确认承担。
+    dom.drawerLayer.querySelector(".drawer-scrim").addEventListener("click", closeDrawer);
     window.addEventListener("beforeunload", (event) => {
       if (!state.dirty) return;
       event.preventDefault();
