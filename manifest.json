@@ -1,0 +1,45 @@
+{
+  "id": "EARTISTV001",
+  "version": "0.6.1",
+  "platform": "all",
+  "arch": "all",
+  "name": "画师 Library",
+  "logo": "/logo.png",
+  "keywords": [
+    "画师",
+    "作者",
+    "Library",
+    "别名",
+    "链接",
+    "artist",
+    "profile"
+  ],
+  "devTools": false,
+  "main": {
+    "url": "index.html",
+    "width": 1280,
+    "height": 820,
+    "minWidth": 900,
+    "minHeight": 640,
+    "maxWidth": 1920,
+    "maxHeight": 1200,
+    "alwaysOnTop": false,
+    "frame": true,
+    "fullscreenable": false,
+    "maximizable": true,
+    "minimizable": true,
+    "resizable": true,
+    "backgroundColor": "#0e1114",
+    "multiple": false,
+    "runAfterInstall": false
+  },
+  "preview": {
+    "jpg,jpeg,png,webp,gif,bmp,tif,tiff,avif,jfif": {
+      "inspector": {
+        "path": "inspector.html",
+        "height": 214,
+        "multiSelect": false
+      }
+    }
+  }
+}

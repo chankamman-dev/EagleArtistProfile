@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>画师档案</title>
+  <link rel="stylesheet" href="css/inspector.css">
+</head>
+<body>
+  <section class="inspector-card">
+    <header class="inspector-card__header">
+      <div>
+        <span class="eyebrow">ARTIST PROFILE</span>
+        <h1>画师档案</h1>
+      </div>
+      <span id="fileCount" class="count" hidden></span>
+    </header>
+
+    <div id="loadingState" class="state-message">正在读取所属文件夹…</div>
+
+    <div id="emptyState" class="state-message" hidden>
+      <strong>未关联画师档案</strong>
+      <span>在“画师档案”插件中为所属文件夹建立档案。</span>
+    </div>
+
+    <div id="profileState" class="profile" hidden>
+      <div class="identity">
+        <div id="avatar" class="avatar">A</div>
+        <div class="identity__text">
+          <strong id="displayName">—</strong>
+          <span id="aliases" hidden></span>
+        </div>
+        <button id="openLibraryButton" class="icon-button" type="button" title="在画师 Library 中查看该画师" aria-label="在画师 Library 中查看该画师">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6v14H4Z"/><path d="M13 5h7v9h-7Z"/><path d="M13 17h7"/></svg>
+        </button>
+        <button id="openFolderButton" class="icon-button" type="button" title="打开画师文件夹" aria-label="打开画师文件夹">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3Z"/><path d="M3 7V5h6l2 2"/></svg>
+        </button>
+      </div>
+      <div id="links" class="links"></div>
+      <div class="meta-row">
+        <span id="unreadCount">无待查看更新</span>
+        <span>更新于 <span id="updatedAt">—</span></span>
+      </div>
+      <p id="jumpHint" class="jump-hint" hidden></p>
+    </div>
+  </section>
+
+  <script src="js/core.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/inspector.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "eagle-artist-profile",
+  "version": "0.6.1",
+  "private": true,
+  "description": "Artist library, platform identities, avatars and source update inbox for Eagle.",
+  "scripts": {
+    "test": "node tests/core.test.js && node tests/store.test.js && node tests/connectors.test.js && node tests/harvest.test.js && node tests/feedback.test.js && node tests/dissolve.test.js",
+    "check": "node --check js/core.js && node --check js/store.js && node --check js/connectors.js && node --check js/plugin.js && node --check js/inspector.js && node --check js/harvest.js && node --check js/feedback.js && node --check js/dissolve.js"
+  }
+}

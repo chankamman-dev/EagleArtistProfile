@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>画师 Library</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand__logo" src="logo.png" alt="">
+        <div>
+          <div class="eyebrow">ARTIST LIBRARY</div>
+          <h1>画师 Library</h1>
+          <p>把身份、来源和更新线索整理成可复用的画师索引。</p>
+        </div>
+      </div>
+
+      <label class="global-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <!-- type=text 而非 search：search 自带一个原生 ✕，会和这里的
+             清空动画抢事件，样式也无法统一。 -->
+        <input id="searchInput" type="text" placeholder=" " autocomplete="off">
+        <!-- 镜像层：清空动画期间由它承担文字的飞散，输入框自身的字会被隐藏 -->
+        <span id="searchMirror" class="global-search__mirror" aria-hidden="true"></span>
+        <span class="global-search__label">搜索创作者、别名、账号或链接</span>
+        <span id="searchGlow" class="global-search__glow" aria-hidden="true"></span>
+        <button id="searchClear" class="global-search__clear" type="button" aria-label="清空搜索" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+        </button>
+        <kbd>Ctrl K</kbd>
+      </label>
+
+      <div class="topbar__actions">
+        <button id="soundButton" class="icon-button" type="button" aria-pressed="true" title="操作音效">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9Z"/><path class="sound-wave" d="M16.5 8.5a5 5 0 0 1 0 7"/><path class="sound-slash" d="m17 9 5 6M22 9l-5 6"/></svg>
+        </button>
+        <button id="pinButton" class="icon-button" type="button" aria-pressed="false" title="窗口置顶">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 4 6 6-3 1-4 4-1 5-2-2 1-4-5-5-4 1-2-2 5-1 4-4 1-3Z"/></svg>
+        </button>
+        <button id="pickFolderButton" class="button button--primary" type="button" title="从资源库里挑选一个文件夹建档">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3Z"/><path d="m15.5 13.5 2.2 2.2"/><circle cx="13" cy="11" r="2.6"/></svg>
+          选择文件夹…
+        </button>
+        <button id="addCurrentFolderButton" class="button button--quiet" type="button" title="为 Eagle 中当前选中的文件夹建档">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3Z"/><path d="M12 12v5M9.5 14.5h5"/></svg>
+          关联当前文件夹
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="sidebar">
+        <div class="library-summary">
+          <span class="section-label">当前资源库</span>
+          <div class="library-summary__name">
+            <strong id="libraryName">正在读取…</strong>
+            <span id="profileCount" class="count-badge">0</span>
+          </div>
+        </div>
+
+        <nav class="primary-nav" aria-label="Library 导航">
+          <button class="nav-item is-active" type="button" data-view="library">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>
+            <span>画师库</span>
+            <small id="navArtistCount">0</small>
+          </button>
+          <button class="nav-item" type="button" data-view="updates">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="4"/></svg>
+            <span>更新收件箱</span>
+            <small id="navUnreadCount">0</small>
+          </button>
+          <button class="nav-item" type="button" data-view="harvest">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="m8 10 4 4 4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
+            <span>作品采集</span>
+            <small id="navQueueCount">0</small>
+          </button>
+        </nav>
+
+        <section class="filter-section">
+          <div class="section-label">连接状态</div>
+          <div class="filter-list">
+            <button class="filter-item is-active" type="button" data-filter="all"><span>全部画师</span><small id="filterAllCount">0</small></button>
+            <button class="filter-item" type="button" data-filter="x"><span><i class="source-dot source-dot--x"></i>X</span><small id="filterXCount">0</small></button>
+            <button class="filter-item" type="button" data-filter="danbooru"><span><i class="source-dot source-dot--danbooru"></i>Danbooru</span><small id="filterDanbooruCount">0</small></button>
+            <button class="filter-item" type="button" data-filter="unlinked"><span>尚未连接</span><small id="filterUnlinkedCount">0</small></button>
+          </div>
+        </section>
+
+        <div class="sidebar-note">
+          <strong>来源不会覆盖你的判断</strong>
+          <span>平台返回的名称和别名保留出处，只有你确认后才成为画师档案的一部分。</span>
+        </div>
+      </aside>
+
+      <section class="content">
+        <div id="libraryView" class="view">
+          <header class="view-header">
+            <div>
+              <span class="section-label">OVERVIEW</span>
+              <h2>画师库</h2>
+              <p id="librarySubtitle">集中查看档案、平台连接和待处理更新。</p>
+            </div>
+            <div class="view-header__actions">
+              <div class="display-settings-wrap">
+                <button id="displaySettingsButton" class="button button--secondary" type="button" aria-expanded="false">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="9" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="19" r="2"/></svg>
+                  显示
+                </button>
+                <div id="displaySettingsPanel" class="display-settings-panel" hidden>
+                  <div class="display-settings-panel__head">
+                    <div><strong>画师卡片显示</strong><span>只保存在本机，不修改画师档案。</span></div>
+                  </div>
+                  <label class="select-field" for="libraryColumnCount">
+                    <span>列数</span>
+                    <select id="libraryColumnCount">
+                      <option value="0">自动排列</option>
+                      <option value="3">固定 3 列</option>
+                      <option value="4">固定 4 列</option>
+                      <option value="5">固定 5 列</option>
+                      <option value="6">固定 6 列</option>
+                      <option value="7">固定 7 列</option>
+                    </select>
+                  </label>
+                  <label class="range-field" for="libraryCardWidth">
+                    <span>自动排列时的卡片宽度 <output id="libraryCardWidthValue">238 px</output></span>
+                    <input id="libraryCardWidth" type="range" min="190" max="340" step="4" value="238">
+                  </label>
+                  <button id="displaySettingsResetButton" class="text-button text-button--muted" type="button">恢复默认显示</button>
+                </div>
+              </div>
+              <button id="refreshButton" class="button button--secondary" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66M20 5v6h-6"/></svg>
+                刷新资源库
+              </button>
+            </div>
+          </header>
+
+          <div class="stat-strip">
+            <div><span>画师档案</span><strong id="statArtists">0</strong></div>
+            <div><span>已归档作品</span><strong id="statItems">—</strong></div>
+            <div title="资源库里还没有建立画师档案的文件夹"><span>未建档文件夹</span><strong id="statUnfiled">—</strong></div>
+            <div><span>待查看收录</span><strong id="statUnread">0</strong></div>
+          </div>
+
+          <div id="artistGrid" class="artist-grid" aria-live="polite"></div>
+          <div id="emptyLibrary" class="empty-state" hidden>
+            <div class="empty-state__icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V7h5l2 2h9v10Z"/><path d="M12 12v4M10 14h4"/></svg>
+            </div>
+            <h3>建立第一份画师档案</h3>
+            <p>在 Eagle 中选中画师文件夹，然后点击右上角“关联当前文件夹”。</p>
+          </div>
+        </div>
+
+        <div id="updatesView" class="view" hidden>
+          <header class="view-header">
+            <div>
+              <span class="section-label">UPDATE INBOX</span>
+              <h2>更新收件箱</h2>
+              <p>集中判断来源线索；确认需要的内容可手动保存到对应的 Eagle 文件夹。</p>
+            </div>
+            <div class="view-header__actions">
+              <div class="update-layout-switch" role="group" aria-label="更新收件箱布局">
+                <button id="updatesGroupedButton" type="button" aria-pressed="true">按创作者</button>
+                <button id="updatesFlatButton" type="button" aria-pressed="false">全部平铺</button>
+              </div>
+              <button id="markAllReadButton" class="button button--secondary" type="button">全部标为已读</button>
+            </div>
+          </header>
+          <div id="updateGrid" class="update-grid"></div>
+          <div id="emptyUpdates" class="empty-state" hidden>
+            <div class="empty-state__icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h4l2 3 3-7 2 4h3"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
+            </div>
+            <h3>暂时没有待处理更新</h3>
+            <p>为画师绑定 Danbooru 后，可以手动检查最近的新收录。</p>
+          </div>
+        </div>
+
+        <!-- 作品采集：独立板块。检索式不限于画师标签，
+             画师只是填充检索式的快捷方式之一。 -->
+        <div id="harvestView" class="view" hidden>
+          <header class="view-header">
+            <div>
+              <span class="section-label">HARVEST</span>
+              <h2>作品采集</h2>
+              <p>按条件从 Danbooru 找出尚未入库的作品，确认后再下载到 Eagle。</p>
+            </div>
+            <div class="view-header__actions">
+              <button id="harvestDiagnoseButton" class="button button--secondary" type="button"
+                title="分层检测：主站连通 / 检索接口 / 图片 CDN">网络自检</button>
+              <button id="harvestSettingsToggle" class="button button--secondary" type="button">下载设置</button>
+            </div>
+          </header>
+
+          <section id="harvestDiagnosis" class="diagnosis" hidden>
+            <header class="diagnosis__head">
+              <strong>网络自检</strong>
+              <button id="harvestDiagnosisClose" class="text-button" type="button">收起</button>
+            </header>
+            <ul id="harvestDiagnosisList" class="diagnosis__list"></ul>
+            <p id="harvestDiagnosisSummary" class="diagnosis__summary"></p>
+          </section>
+
+          <div class="harvest-form">
+            <div class="harvest-form__row">
+              <label class="harvest-field harvest-field--grow" for="harvestQuery">
+                <span>检索式</span>
+                <input id="harvestQuery" type="text" spellcheck="false"
+                  placeholder="例：tesin_(7aehyun)　或任意 Danbooru 标签组合">
+              </label>
+              <label class="harvest-field" for="harvestArtistPreset">
+                <span title="用该画师的 Danbooru 标签填好检索式，并把下载目标切到其文件夹">从画师填入检索式</span>
+                <select id="harvestArtistPreset"></select>
+              </label>
+            </div>
+            <div class="harvest-form__row">
+              <label class="harvest-field" for="harvestLimit">
+                <span title="每次向下滚动时加载多少条，不是总量上限">每批加载</span>
+                <input id="harvestLimit" type="number" min="1" max="200" step="10" value="40">
+              </label>
+              <label class="harvest-field" for="harvestMinScore">
+                <span>score 下限</span>
+                <input id="harvestMinScore" type="number" min="0" max="1000" step="5" value="0">
+              </label>
+              <label class="harvest-field" for="harvestRating">
+                <span>分级</span>
+                <select id="harvestRating">
+                  <option value="">不限</option>
+                  <option value="general">general</option>
+                  <option value="sensitive">sensitive</option>
+                  <option value="questionable">questionable</option>
+                  <option value="explicit">explicit</option>
+                </select>
+              </label>
+              <label class="harvest-field harvest-field--grow" for="harvestExclude">
+                <span>排除标签</span>
+                <input id="harvestExclude" type="text" spellcheck="false" placeholder="逗号分隔，例：monochrome, comic">
+              </label>
+            </div>
+            <div class="harvest-form__row harvest-form__row--foot">
+              <label class="harvest-field harvest-field--grow" for="harvestFolder">
+                <span>下载到</span>
+                <select id="harvestFolder"></select>
+              </label>
+              <button id="harvestSearchButton" class="button button--primary" type="button">查找可采集作品</button>
+            </div>
+            <fieldset id="harvestSettings" class="harvest-settings" hidden>
+              <legend>下载设置</legend>
+              <label for="harvestConcurrency"><span>并发路数</span>
+                <input id="harvestConcurrency" type="number" min="1" max="5" step="1" value="1"></label>
+              <label for="harvestDelay"><span>每张间隔 (ms)</span>
+                <input id="harvestDelay" type="number" min="0" max="5000" step="100" value="500"></label>
+              <p>Danbooru 对匿名请求有速率要求。并发越高越容易触发限流。</p>
+            </fieldset>
+          </div>
+
+          <div id="harvestStatus" class="harvest-status" hidden></div>
+
+          <section id="harvestCandidates" class="harvest-section" hidden>
+            <header class="harvest-section__head">
+              <div>
+                <strong id="harvestCandidateTitle">候选作品</strong>
+                <span id="harvestCandidateMeta"></span>
+              </div>
+              <div class="harvest-section__actions">
+                <label class="harvest-zoom" title="缩略图大小">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h6v6H4Zm10 0h6v12h-6ZM4 14h6v4H4Z"/></svg>
+                  <input id="harvestZoom" type="range" min="110" max="360" step="10" value="150" aria-label="缩略图大小">
+                </label>
+                <select id="harvestQuality" class="harvest-quality" aria-label="缩略图画质"
+                  title="高清会直接加载大图，更清楚但更耗流量">
+                  <option value="preview">标准画质</option>
+                  <option value="sample">高清缩略图</option>
+                </select>
+                <button id="harvestLayoutToggle" class="text-button" type="button"
+                  title="等高网格 / 瀑布流">瀑布流</button>
+                <button id="harvestFitToggle" class="text-button" type="button"
+                  title="裁切填满 / 完整显示">完整显示</button>
+                <button id="harvestToggleAll" class="text-button" type="button">取消全选</button>
+                <button id="harvestDownloadButton" class="button button--primary" type="button">下载选中</button>
+              </div>
+            </header>
+            <div id="harvestGrid" class="harvest-grid"></div>
+            <div id="harvestSentinel" class="harvest-sentinel" hidden>正在加载更多…</div>
+          </section>
+
+          <!-- 候选大图：看清楚再决定要不要下，兼作 Danbooru 条目的快捷入口 -->
+          <div id="harvestLightbox" class="lightbox" hidden>
+            <div class="lightbox__scrim" aria-hidden="true"></div>
+            <div class="lightbox__body" role="dialog" aria-modal="true" aria-label="候选作品大图">
+              <button id="lightboxDismiss" class="lightbox__dismiss" type="button" aria-label="关闭">✕</button>
+              <button id="lightboxPrev" class="lightbox__nav lightbox__nav--prev" type="button" aria-label="上一张">‹</button>
+              <figure class="lightbox__stage">
+                <img id="lightboxImage" alt="">
+                <figcaption class="lightbox__meta">
+                  <strong id="lightboxTitle"></strong>
+                  <span id="lightboxDetail"></span>
+                </figcaption>
+              </figure>
+              <button id="lightboxNext" class="lightbox__nav lightbox__nav--next" type="button" aria-label="下一张">›</button>
+              <div class="lightbox__actions">
+                <button id="lightboxSave" class="button button--primary button--compact" type="button">保存这一张</button>
+                <button id="lightboxPick" class="button button--compact" type="button">选中</button>
+                <button id="lightboxOpen" class="button button--compact" type="button">在 Danbooru 打开</button>
+                <button id="lightboxClose" class="button button--compact" type="button">关闭</button>
+              </div>
+            </div>
+          </div>
+
+          <section id="harvestQueueSection" class="harvest-section" hidden>
+            <header class="harvest-section__head">
+              <div>
+                <strong>下载队列</strong>
+                <span id="harvestQueueMeta"></span>
+              </div>
+              <div class="harvest-section__actions">
+                <button id="harvestRetryButton" class="text-button" type="button" hidden>重试失败项</button>
+                <button id="harvestClearButton" class="text-button" type="button">清除已完成</button>
+                <button id="harvestCancelButton" class="button button--secondary" type="button" hidden>取消</button>
+              </div>
+            </header>
+            <div id="harvestQueueList" class="harvest-queue"></div>
+          </section>
+
+          <div id="harvestEmpty" class="empty-state" hidden>
+            <div class="empty-state__icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="m8 10 4 4 4-4"/><rect x="3" y="17" width="18" height="4" rx="1"/></svg>
+            </div>
+            <h3>还没有查找结果</h3>
+            <p>填入检索式后点「查找可采集作品」。已在库中的作品会被自动排除，向下滚动可继续加载。</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 文件夹选择器：搜索优先。109 个文件夹用下拉或纯树都太慢，
+       实际操作是"我要给某某建档"，名字已经在脑子里了。 -->
+  <div id="folderPickerLayer" class="picker-layer" hidden>
+    <div class="picker-scrim" aria-hidden="true"></div>
+    <div class="picker" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+      <header class="picker__header">
+        <div>
+          <span class="section-label">SELECT FOLDER</span>
+          <h2 id="pickerTitle">选择要建档的文件夹</h2>
+        </div>
+        <button id="closePickerButton" class="icon-button" type="button" title="关闭" aria-label="关闭">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="picker__search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input id="folderQuery" type="search" placeholder="输入文件夹名筛选…" autocomplete="off" spellcheck="false">
+        <label class="picker__toggle">
+          <input id="onlyUnprofiled" type="checkbox">
+          <span>只看未建档</span>
+        </label>
+      </div>
+      <div id="folderResults" class="picker__list" role="listbox" aria-labelledby="pickerTitle"></div>
+      <p id="pickerEmpty" class="picker__empty" hidden>没有匹配的文件夹。</p>
+      <footer class="picker__footer">
+        <span>↑↓ 选择 · Enter 确认 · 勾选可批量建档 · Esc 关闭</span>
+        <span class="picker__footer-right">
+          <span id="pickerCount"></span>
+          <button id="pickerConfirm" class="button button--primary button--compact" type="button" hidden>建立档案</button>
+        </span>
+      </footer>
+    </div>
+  </div>
+
+  <div id="drawerLayer" class="drawer-layer" hidden>
+    <div class="drawer-scrim" aria-hidden="true"></div>
+    <aside class="profile-drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <header class="drawer-header">
+        <div>
+          <span class="section-label">ARTIST PROFILE</span>
+          <h2 id="drawerTitle">画师档案</h2>
+        </div>
+        <button id="closeDrawerButton" class="icon-button" type="button" title="关闭档案" aria-label="关闭档案">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+
+      <form id="profileForm" class="drawer-body">
+        <section class="card-style-editor">
+          <div class="section-heading">
+            <div>
+              <span class="section-label">CARD APPEARANCE</span>
+              <h3>画师卡片</h3>
+            </div>
+            <span id="cardImageStatus" class="section-hint">自动代表图</span>
+          </div>
+          <div class="card-editor-canvas">
+            <div id="cardStylePreview" class="card-style-preview" aria-label="画师卡片编辑预览"></div>
+            <div class="card-layer-switch" role="toolbar" aria-label="选择卡片编辑图层">
+              <button class="is-active" type="button" data-card-editor-mode="background">背景</button>
+              <button type="button" data-card-editor-mode="avatar">头像</button>
+              <button type="button" data-card-editor-mode="theme">全局渐变</button>
+            </div>
+          </div>
+          <p id="cardEditorHint" class="field-hint">拖动画面调整取景，滚轮缩放；点击卡片左上头像可直接更换。</p>
+
+          <div class="card-editor-panel" data-card-panel="background">
+            <div class="card-style-actions">
+              <button id="cardBackgroundFromSelectionButton" class="text-button" type="button">使用 Eagle 选中图片</button>
+              <button id="cardBackgroundFromFileButton" class="text-button" type="button">选择本地图片</button>
+              <button id="cardBackgroundClearButton" class="text-button text-button--muted" type="button">恢复自动代表图</button>
+              <input id="cardBackgroundFileInput" type="file" accept="image/*" hidden>
+            </div>
+            <div class="fit-mode-switch" role="group" aria-label="背景适配方式">
+              <button type="button" data-fit-mode="contain">完整显示</button>
+              <button type="button" data-fit-mode="cover">铺满卡片</button>
+              <button type="button" data-fit-mode="free">自由构图</button>
+            </div>
+            <div class="card-style-controls card-style-controls--background">
+              <label class="range-field" for="cardZoom">
+                <span>缩放 <output id="cardZoomValue">100%</output></span>
+                <input id="cardZoom" type="range" min="50" max="300" step="1" value="100">
+              </label>
+              <label class="range-field" for="cardPositionX">
+                <span>水平移动 <output id="cardPositionXValue">0%</output></span>
+                <input id="cardPositionX" type="range" min="-100" max="100" step="1" value="0">
+              </label>
+              <label class="range-field" for="cardPositionY">
+                <span>垂直移动 <output id="cardPositionYValue">0%</output></span>
+                <input id="cardPositionY" type="range" min="-100" max="100" step="1" value="0">
+              </label>
+              <button id="cardCompositionResetButton" class="button button--secondary button--compact" type="button">复位构图</button>
+            </div>
+          </div>
+
+          <div class="card-editor-panel" data-card-panel="avatar" hidden>
+            <div class="panel-heading">
+              <div><strong>卡片头像</strong><span>头像预览与设置合并在卡片左上角。</span></div>
+            </div>
+            <div class="card-style-actions">
+              <button id="avatarFromSelectionButton" class="text-button" type="button">使用 Eagle 选中图片</button>
+              <button id="avatarFromFileButton" class="text-button" type="button">选择本地图片</button>
+              <button id="avatarFromSourcesButton" class="text-button" type="button">从已连接来源获取</button>
+              <button id="avatarClearButton" class="text-button text-button--muted" type="button">清除头像</button>
+              <input id="avatarFileInput" type="file" accept="image/*" hidden>
+            </div>
+            <p id="avatarSourceState" class="field-hint">读取公开页面头像；需要登录的平台后续可由 EagleDrop 提供。</p>
+          </div>
+
+          <div class="card-editor-panel card-theme-panel" data-card-panel="theme" hidden>
+            <div class="global-setting-note">
+              <strong>Library 全局主题</strong>
+              <span>这里的调整会自动应用于当前资源库的全部画师卡片。</span>
+            </div>
+            <label class="range-field" for="cardImageOpacity">
+              <span>背景图片透明度 <output id="cardImageOpacityValue">68%</output></span>
+              <input id="cardImageOpacity" type="range" min="15" max="100" step="1" value="68">
+            </label>
+            <div class="gradient-editor">
+              <div class="gradient-editor__header">
+                <strong>渐变色标</strong>
+                <span>拖动色标改变过渡位置</span>
+              </div>
+              <div id="gradientStopTrack" class="gradient-stop-track" aria-label="渐变色标编辑器"></div>
+              <div class="gradient-stop-fields">
+                <label class="color-field" for="gradientStopColor">
+                  <span>当前色标颜色</span>
+                  <input id="gradientStopColor" type="color" value="#11171b">
+                </label>
+                <label class="range-field" for="gradientStopOpacity">
+                  <span>透明度 <output id="gradientStopOpacityValue">92%</output></span>
+                  <input id="gradientStopOpacity" type="range" min="0" max="100" step="1" value="92">
+                </label>
+                <label class="range-field" for="gradientStopPosition">
+                  <span>位置 <output id="gradientStopPositionValue">0%</output></span>
+                  <input id="gradientStopPosition" type="range" min="0" max="100" step="1" value="0">
+                </label>
+              </div>
+            </div>
+            <div class="gradient-direction">
+              <span>渐变方向</span>
+              <div class="direction-grid" role="group" aria-label="渐变方向">
+                <button type="button" data-gradient-angle="315" aria-label="左上">↖</button>
+                <button type="button" data-gradient-angle="0" aria-label="向上">↑</button>
+                <button type="button" data-gradient-angle="45" aria-label="右上">↗</button>
+                <button type="button" data-gradient-angle="270" aria-label="向左">←</button>
+                <button type="button" data-gradient-angle="90" aria-label="向右">→</button>
+                <button type="button" data-gradient-angle="225" aria-label="左下">↙</button>
+                <button type="button" data-gradient-angle="180" aria-label="向下">↓</button>
+                <button type="button" data-gradient-angle="135" aria-label="右下">↘</button>
+              </div>
+            </div>
+            <button id="cardThemeResetButton" class="button button--secondary button--compact" type="button">恢复全局主题默认值</button>
+          </div>
+        </section>
+
+        <section class="drawer-section">
+          <div class="field">
+            <label for="displayName">显示名称</label>
+            <input id="displayName" type="text" maxlength="120" autocomplete="off" required>
+            <p class="field-hint">Library 中的标准名称，不会自动重命名 Eagle 文件夹。</p>
+          </div>
+          <div class="field">
+            <label for="aliasInput">用户确认的别名与账号</label>
+            <div id="aliasList" class="chip-list"></div>
+            <div class="inline-input">
+              <input id="aliasInput" type="text" maxlength="120" autocomplete="off" placeholder="输入别名后按 Enter">
+              <button id="addAliasButton" class="button button--secondary button--compact" type="button">添加</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="drawer-section">
+          <div class="section-heading">
+            <div>
+              <span class="section-label">CONNECTIONS</span>
+              <h3>平台身份</h3>
+            </div>
+            <span class="section-hint">连接信息保留来源与检查时间</span>
+          </div>
+
+          <article id="xConnection" class="connection-card">
+            <div class="connection-card__brand"><i class="source-mark source-mark--x">X</i><div><strong>X / Twitter</strong><span>更新抓取将由 EagleDrop 接入</span></div></div>
+            <div id="xDisconnected" class="connection-editor">
+              <input id="xProfileUrl" type="url" placeholder="https://x.com/artist">
+              <button id="connectXButton" class="button button--secondary button--compact" type="button">保存连接</button>
+            </div>
+            <div id="xConnected" class="connection-state" hidden></div>
+          </article>
+
+          <article id="danbooruConnection" class="connection-card">
+            <div class="connection-card__brand"><i class="source-mark source-mark--danbooru">D</i><div><strong>Danbooru</strong><span>身份索引与新收录检查</span></div></div>
+            <div id="danbooruDisconnected">
+              <p class="connection-hint">绑定 Danbooru 画师条目后，才能检查新收录、并在「作品采集」里按该画师批量下载。</p>
+              <div class="connection-editor">
+                <input id="danbooruQuery" type="text" autocomplete="off" placeholder="Danbooru 画师标签（罗马字，例：toridamono）">
+                <button id="searchDanbooruButton" class="button button--secondary button--compact" type="button">搜索</button>
+              </div>
+              <p id="danbooruSearchState" class="connection-state-line" hidden></p>
+              <div id="danbooruResults" class="candidate-list" hidden></div>
+            </div>
+            <div id="danbooruConnected" class="connection-state" hidden></div>
+          </article>
+
+          <article class="connection-card">
+            <div class="connection-card__brand"><i class="source-mark">↗</i><div><strong>其他主页</strong><span>Pixiv、微博、个人站点等客观链接</span></div></div>
+            <div id="linkList" class="link-list"></div>
+            <button id="addLinkButton" class="text-button" type="button">＋ 添加主页</button>
+          </article>
+        </section>
+
+        <section class="drawer-section">
+          <div class="field">
+            <label for="note">自由备注</label>
+            <textarea id="note" rows="5" maxlength="8000" placeholder="只记录你需要保留的事实或个人备注。"></textarea>
+          </div>
+          <label class="check-row">
+            <input id="syncDescription" type="checkbox" checked>
+            <span><strong>同步摘要到 Eagle 文件夹注释</strong><small>原生右侧栏会显示名称、别名和已确认的主页链接。</small></span>
+          </label>
+        </section>
+
+        <footer class="drawer-footer">
+          <div>
+            <button id="deleteButton" class="button button--danger-ghost" type="button">删除档案</button>
+            <span id="saveState" class="save-state">已保存</span>
+          </div>
+          <div class="drawer-footer__actions">
+            <button id="openFolderButton" class="button button--secondary" type="button">在 Eagle 中打开</button>
+            <button id="saveButton" class="button button--primary" type="submit">保存修改</button>
+          </div>
+        </footer>
+      </form>
+    </aside>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="js/core.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/connectors.js"></script>
+  <script src="js/harvest.js"></script>
+  <script src="js/feedback.js"></script>
+  <script src="js/dissolve.js"></script>
+  <script src="js/plugin.js"></script>
+</body>
+</html>
