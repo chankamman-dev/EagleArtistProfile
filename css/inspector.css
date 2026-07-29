@@ -248,9 +248,9 @@ body[data-theme="LIGHTGRAY"] {
   color-scheme: light;
   --panel: rgba(0, 0, 0, 0.02);
   --border: rgba(0, 0, 0, 0.1);
-  --text: rgba(15, 24, 24, 0.92);
-  --muted: rgba(15, 24, 24, 0.58);
-  --faint: rgba(15, 24, 24, 0.4);
+  --text: rgba(17, 17, 20, 0.92);
+  --muted: rgba(17, 17, 20, 0.58);
+  --faint: rgba(17, 17, 20, 0.4);
   --accent: #167f70;
   --accent-soft: rgba(22, 127, 112, 0.1);
 }
