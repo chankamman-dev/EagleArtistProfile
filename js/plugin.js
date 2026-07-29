@@ -316,7 +316,8 @@
   function cardStatusMarkup(profile) {
     if (core.cardStatusLevel(profile) !== "stale") return "";
     const last = core.lastCheckedAt(profile);
-    return `<span class="artist-card__status is-stale">${core.escapeHtml(core.formatDate(last))} 后未再检查</span>`;
+    const days = Math.max(1, Math.floor((Date.now() - last) / 86400000));
+    return `<span class="artist-card__status is-stale">${days} 天未检查</span>`;
   }
 
   function profileMatchesFilter(profile) {
