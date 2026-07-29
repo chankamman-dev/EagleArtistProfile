@@ -61,16 +61,16 @@ h1, h2, h3, p { margin: 0; }
   background: linear-gradient(rgba(24,24,28,.65), transparent); pointer-events: none; }
 /* 半透明表面之上不能再用灰字：提高对比与字重才读得清（vibrancy） */
 .topbar .eyebrow { color: rgba(255,255,255,.5); }
-.topbar .brand p { color: rgba(255,255,255,.58); }
+
 @media (prefers-reduced-transparency: reduce) {
   .topbar { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 .brand, .topbar__actions, .library-summary__name, .view-header, .view-header__actions, .connection-card__brand, .inline-input, .check-row, .drawer-footer, .drawer-footer > div, .drawer-footer__actions { display: flex; align-items: center; }
-.brand { gap: 12px; min-width: 238px; }
+.brand { gap: 11px; min-width: 0; }
 .brand__logo { width: 42px; height: 42px; border-radius: var(--radius-md); box-shadow: 0 10px 22px rgba(0,0,0,.24); }
-.eyebrow, .section-label { color: var(--faint); font-size: 11px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
-.brand h1 { margin-top: 2px; font-size: 20px; letter-spacing: -.02em; }
-.brand p { margin-top: 3px; color: var(--muted); font-size: 11px; }
+.section-label { color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+
+
 .topbar__actions { justify-content: flex-end; gap: 9px; }
 
 .global-search { position: relative; display: block; }
@@ -116,7 +116,7 @@ h1, h2, h3, p { margin: 0; }
 .content { min-width: 0; min-height: 0; overflow: auto; scrollbar-color: var(--border-strong) transparent; }
 .view { width: min(100%, 1450px); min-height: 100%; margin: 0 auto; padding: calc(var(--topbar-h) + var(--sp-4)) var(--sp-6) 48px; }
 .view-header { justify-content: space-between; gap: 24px; }
-.view-header h2 { margin-top: 4px; font-size: 24px; letter-spacing: -.025em; }
+.view-header h2 { font-size: 34px; font-weight: 700; line-height: 1.05; letter-spacing: -.035em; }
 .view-header p { margin-top: 6px; color: var(--muted); font-size: 12px; }
 .view-header__actions { gap: 8px; }
 .display-settings-wrap { position: relative; }
@@ -169,7 +169,12 @@ h1, h2, h3, p { margin: 0; }
 .artist-card__preview-fill:not([src]), .artist-card__preview-image:not([src]) { display: none; }
 .artist-card__preview-shade { position: absolute; inset: 0;
   background: var(--card-gradient, linear-gradient(90deg, rgba(19,19,22,.92), rgba(19,19,22,.62) 44%, transparent 82%)); }
-@media (hover:hover) and (pointer:fine) { .artist-card:hover .artist-card__preview-image { opacity: .78; } }
+@media (hover:hover) and (pointer:fine) {
+  .artist-card:hover .artist-card__preview-image { opacity: 1; }
+  /* 遮罩同时退让，让右侧插画彻底露出来 */
+  .artist-card:hover .artist-card__preview-shade { opacity: .72; }
+}
+.artist-card__preview-shade { transition: opacity 260ms var(--ease-out); }
 
 .artist-card__head { position: relative; z-index: 2; display: flex; align-items: center; gap: 11px; transition: transform 220ms var(--ease-out); }
 .artist-card__sources { transition: transform 220ms var(--ease-out); }
@@ -862,13 +867,13 @@ body[data-theme="LIGHT"] .drawer-footer, body[data-theme="LIGHTGRAY"] .drawer-fo
    按钮文字一律不换行，然后按宽度依次卸下非必要信息：
    先是品牌副标题，再是品牌文字整体 —— 搜索与操作永远优先。 */
 .button, .icon-button { white-space: nowrap; }
-.brand p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
 @media (max-width: 1180px) {
   .brand { min-width: 0; }
-  .brand p { display: none; }
 }
 @media (max-width: 1000px) {
-  .brand > div { display: none; }
+  .brand__logo { width: 34px; height: 34px; }
+  .wordmark i { display: none; }
   .topbar { gap: var(--sp-4); }
 }
 
@@ -889,3 +894,24 @@ body {
 
 /* 窗口很矮时侧栏内容会溢出（顶栏让位后可用高度更小） */
 .sidebar { overflow-y: auto; scrollbar-width: thin; }
+
+/* Wordmark：靠字重与字形的对比建立个性，而不是「大字压小字」的堆叠模板。
+   中文取重、拉丁取轻并加正字距 —— 两种文字本就有不同的视觉密度，
+   同字重排在一起时中文永远显得更黑，刻意拉开反而更平衡。 */
+.wordmark { display: flex; align-items: baseline; gap: 6px; font-size: 21px; line-height: 1; }
+.wordmark b { font-weight: 700; letter-spacing: -.01em; }
+.wordmark i {
+  font-style: normal; font-weight: 300; font-size: .92em;
+  letter-spacing: .085em; color: var(--muted);
+  /* 拉丁部分下沉一点点，避免与中文的字面框强行对齐显得呆板 */
+  transform: translateY(.5px);
+}
+
+/* 底部局部遮罩：主遮罩是水平方向的（保护左侧文字列），
+   但底部那行作品数/状态是横跨整卡的，右端会压在亮插画上。
+   这一层只护住底部 ~40%，且与主遮罩独立 —— 用户调主遮罩时不会把它一起调没。 */
+.artist-card__preview::after {
+  content: ""; position: absolute; z-index: 1; inset: auto 0 0 0; height: 46%;
+  background: linear-gradient(to top, rgba(12,12,15,.78), rgba(12,12,15,.34) 42%, transparent);
+  pointer-events: none;
+}

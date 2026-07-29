@@ -119,8 +119,33 @@ test("Library 卡片主题会约束透明度、角度与三个渐变色标", () 
   assert.strictEqual(theme.imageOpacity, 100);
   assert.strictEqual(theme.gradientAngle, 0);
   assert.deepStrictEqual(theme.gradientStops.map((stop) => stop.position), [0, 50, 90]);
-  assert.strictEqual(theme.gradientStops[0].color, "#11171b");
+  assert.strictEqual(theme.gradientStops[0].color, core.SCRIM_COLOR, "非法颜色回落到默认遮罩色");
   assert.strictEqual(theme.gradientStops[2].color, "#abcdef");
+});
+
+// 遮罩色必须与卡片表面同源。这两个旧值是历史上的面板色，
+// 表面换成中性灰之后，存量数据里的遮罩会明显偏蓝绿。
+test("历史遮罩色迁移到当前表面色，用户自选的颜色不动", () => {
+  const migrated = core.normalizeCardTheme({
+    gradientStops: [
+      { position: 0, color: "#151b1f", opacity: 100 },
+      { position: 50, color: "#11171B", opacity: 60 },
+      { position: 100, color: "#3a2f55", opacity: 0 }
+    ]
+  });
+  assert.strictEqual(migrated.gradientStops[0].color, core.SCRIM_COLOR);
+  assert.strictEqual(migrated.gradientStops[1].color, core.SCRIM_COLOR, "大小写不同也要认出来");
+  assert.strictEqual(migrated.gradientStops[2].color, "#3a2f55", "用户自选的颜色不得被改写");
+  // 位置与不透明度属于用户的构图选择，迁移不能碰
+  assert.deepStrictEqual(migrated.gradientStops.map((s) => s.position), [0, 50, 100]);
+  assert.deepStrictEqual(migrated.gradientStops.map((s) => s.opacity), [100, 60, 0]);
+});
+
+test("默认主题让作品发声：插画接近全亮，遮罩只覆盖左侧", () => {
+  const d = core.normalizeCardTheme();
+  assert.ok(d.imageOpacity >= 90, `插画默认不该被压暗，实际 ${d.imageOpacity}`);
+  assert.strictEqual(d.gradientStops[2].opacity, 0);
+  assert.ok(d.gradientStops[2].position <= 70, "遮罩须在 70% 前收干净，右侧留给插画");
 });
 
 test("原生摘要只包含客观身份字段与自由备注", () => {

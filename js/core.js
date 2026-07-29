@@ -193,19 +193,29 @@
 
   // Library 主题会被所有画师卡共用。三个色标足以做出可控的文字遮罩，
   // 同时不会把高频设置膨胀成一套完整图形软件。
+  // 卡片遮罩应与卡片表面同源。这两个旧值是历史上的面板色，
+  // 批次 A 把表面换成中性灰之后，存量数据里的遮罩就偏蓝绿了。
+  const SCRIM_COLOR = "#141418";
+  const LEGACY_SCRIM_COLORS = ["#11171b", "#151b1f"];
+
+  function migrateScrimColor(color) {
+    return LEGACY_SCRIM_COLORS.includes(String(color).toLowerCase()) ? SCRIM_COLOR : color;
+  }
+
   function normalizeCardTheme(value) {
     const source = value && typeof value === "object" ? value : {};
     const defaults = [
-      { position: 0, color: "#11171b", opacity: 92 },
-      { position: 44, color: "#11171b", opacity: 62 },
-      { position: 82, color: "#11171b", opacity: 0 }
+      { position: 0, color: SCRIM_COLOR, opacity: 88 },
+      { position: 34, color: SCRIM_COLOR, opacity: 46 },
+      { position: 68, color: SCRIM_COLOR, opacity: 0 }
     ];
     const supplied = Array.isArray(source.gradientStops) ? source.gradientStops.slice(0, 3) : [];
-    const stops = defaults.map((fallback, index) =>
-      normalizeGradientStop(supplied[index], fallback)
-    ).sort((a, b) => a.position - b.position);
+    const stops = defaults.map((fallback, index) => {
+      const stop = normalizeGradientStop(supplied[index], fallback);
+      return { ...stop, color: migrateScrimColor(stop.color) };
+    }).sort((a, b) => a.position - b.position);
     return {
-      imageOpacity: clampNumber(source.imageOpacity, 15, 100, 68),
+      imageOpacity: clampNumber(source.imageOpacity, 15, 100, 92),
       gradientAngle: clampNumber(source.gradientAngle, 0, 359, 90),
       gradientStops: stops
     };
@@ -646,6 +656,8 @@
     normalizeAvatar,
     normalizeCardAppearance,
     normalizeCardTheme,
+    migrateScrimColor,
+    SCRIM_COLOR,
     normalizeIdentity,
     normalizeIdentities,
     normalizeUpdate,
