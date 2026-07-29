@@ -59,7 +59,7 @@
       "libraryCardWidth", "libraryCardWidthValue", "displaySettingsResetButton",
       "searchInput", "navArtistCount", "navUnreadCount", "filterAllCount", "filterXCount",
       "filterDanbooruCount", "filterUnlinkedCount", "libraryView", "updatesView",
-      "statArtists", "statItems", "statItemsNote", "statUnfiled", "statUnread", "artistGrid",
+      "statArtists", "statItems", "statUnfiled", "statUnread", "artistGrid",
       "emptyLibrary", "updateGrid", "emptyUpdates", "markAllReadButton",
       "updatesFlatButton", "updatesGroupedButton", "drawerLayer",
       "closeDrawerButton", "profileForm", "drawerTitle",
@@ -386,8 +386,6 @@
     dom.statItems.textContent = counted.length
       ? `${totalItems}${counted.length < items.length ? "…" : ""}`
       : "—";
-    // 数完了才配注解 —— 半截的数字配上「能看多久」是误导
-    dom.statItemsNote.textContent = counted.length === items.length ? core.itemCountNote(totalItems) : "";
     // 未建档文件夹：提示资源库里还有多少素材没被纳入画师索引。
     const filed = new Set(items.flatMap((profile) => profile.folderIds));
     dom.statUnfiled.textContent = state.folders.length

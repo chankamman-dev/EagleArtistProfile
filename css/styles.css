@@ -115,7 +115,8 @@ h1, h2, h3, p { margin: 0; }
 
 .content { min-width: 0; min-height: 0; overflow: auto; scrollbar-color: var(--border-strong) transparent; }
 .view { width: min(100%, 1450px); min-height: 100%; margin: 0 auto; padding: calc(var(--topbar-h) + var(--sp-4)) var(--sp-6) 48px; }
-.view-header { justify-content: space-between; gap: 24px; }
+.view-header { align-items: flex-end; justify-content: space-between; gap: var(--sp-6);
+  padding-bottom: var(--sp-4); border-bottom: 1px solid var(--border); }
 .view-header h2 { font-size: 34px; font-weight: 700; line-height: 1.05; letter-spacing: -.035em; }
 .view-header p { margin-top: 6px; color: var(--muted); font-size: 12px; }
 .view-header__actions { gap: 8px; }
@@ -132,14 +133,12 @@ h1, h2, h3, p { margin: 0; }
 .display-settings-panel.is-fixed .range-field { opacity: .42; }
 .display-settings-panel.is-fixed .range-field input { pointer-events: none; }
 /* 去盒子：四组数字靠间距分组即可。边框+格线+底色三重分隔是表格，不是仪表盘。 */
-.stat-strip { display: grid; grid-template-columns: repeat(4, minmax(0,1fr));
-  gap: var(--sp-6); margin: var(--sp-6) 0 28px; }
-.stat-strip > div { min-width: 0; }
 
-.stat-strip span, .stat-strip strong { display: block; }
-.stat-strip span { color: var(--faint); font-size: 11px; letter-spacing: .02em; }
-.stat-strip strong { margin-top: 6px; overflow: hidden; font-size: 28px; font-weight: 700;
-  font-variant-numeric: tabular-nums; letter-spacing: -0.02em; text-overflow: ellipsis; white-space: nowrap; }
+
+
+
+
+
 
 .artist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--artist-card-width, 238px), 1fr)); gap: 13px; }
 .artist-card { box-shadow: 0 1px 2px rgba(0,0,0,.32), 0 4px 12px rgba(0,0,0,.22);
@@ -181,24 +180,29 @@ h1, h2, h3, p { margin: 0; }
 
 .artist-card__identity { min-width: 0; flex: 1; }
 .artist-card__identity strong, .artist-card__identity span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.artist-card__identity strong { font-size: 15px; letter-spacing: -0.01em; }
-.artist-card__identity span { margin-top: 4px; color: var(--muted); font-size: 11px; }
+.artist-card__identity strong { font-size: 16px; font-weight: 650; letter-spacing: -0.015em; }
+.artist-card__identity span { margin-top: 3px; color: rgba(255,255,255,.62); font-size: 11px; }
 .avatar.avatar--initial { --avatar-hue: var(--avatar-hue-self, 168); border-color: hsl(var(--avatar-hue, 168) 45% 62% / .22); background: linear-gradient(145deg, hsl(var(--avatar-hue, 168) 48% 58% / .26), hsl(var(--avatar-hue, 168) 48% 58% / .07)); color: hsl(var(--avatar-hue, 168) 62% 74%); }
-.avatar { position: relative; display: grid; place-items: center; flex: 0 0 auto; overflow: hidden; width: 44px; height: 44px; border: 1px solid rgba(100,218,198,.16); border-radius: var(--radius-md); background: linear-gradient(145deg, rgba(100,218,198,.21), rgba(100,218,198,.06)); color: var(--accent); font-size: 15px; font-weight: 800; }
+.avatar { position: relative; display: grid; place-items: center; flex: 0 0 auto; overflow: hidden;
+  width: 44px; height: 44px; border: 1px solid rgba(255,255,255,.1); border-radius: var(--radius-md);
+  background: rgba(255,255,255,.08); color: rgba(255,255,255,.86); font-size: 15px; font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0,0,0,.3); }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .unread-badge { flex: 0 0 auto; min-width: 22px; padding: 4px 6px; border-radius: 999px; background: var(--accent); color: #08241f; font-size: 11px; font-weight: 900; text-align: center; }
 .artist-card__sources { position: relative; z-index: 2; height: 24px; margin-top: 15px; overflow: hidden; }
 .artist-card__sources.is-expanded { z-index: 4; overflow: visible; }
 .artist-card__sources-inner { position: absolute; top: 0; left: 0; display: flex; flex-wrap: nowrap; gap: 6px; max-width: 100%; overflow: hidden;
   transition: opacity 160ms ease, transform 200ms var(--ease-out), background-color 200ms ease, box-shadow 200ms ease, padding 200ms var(--ease-out); }
-.source-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 23px; padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: 11px; }
+.source-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 23px; padding: 0 9px;
+  border: 0; border-radius: 999px; background: rgba(10,10,13,.5); backdrop-filter: blur(6px);
+  color: rgba(255,255,255,.78); font-size: 11px; letter-spacing: .01em; }
 .source-chip { flex: 0 0 auto; }
-.source-chip--more { min-width: 27px; justify-content: center; background: rgba(14,14,16,.5); }
-.source-chip.is-confirmed { border-color: rgba(100,218,198,.16); background: var(--accent-soft); color: var(--accent); }
-.source-chip i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.source-chip--more { min-width: 27px; justify-content: center; }
+.source-chip.is-confirmed i { background: var(--accent); }
+.source-chip i { width: 5px; height: 5px; flex: 0 0 auto; border-radius: 50%; background: rgba(255,255,255,.38); }
 /* 可点击的来源标签：直接打开主页 */
-.source-chip--link { background: rgba(14,14,16,.5); cursor: pointer; font: inherit; font-size: 11px; transition: transform 140ms var(--ease-out), border-color 140ms ease, color 140ms ease; }
-.source-chip--link:hover { border-color: var(--accent); color: var(--accent); }
+.source-chip--link { cursor: pointer; font: inherit; font-size: 11px; transition: transform 140ms var(--ease-out), border-color 140ms ease, color 140ms ease; }
+.source-chip--link:hover { background: rgba(10,10,13,.72); color: #fff; }
 .source-chip--link:active { transform: scale(.95); }
 .source-chip--link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
@@ -929,3 +933,19 @@ body {
 }
 .empty-state__icon--draw .draw-nib { stroke: var(--accent); }
 .empty-state h3 { letter-spacing: -.01em; }
+
+/* 统计改成一行排印句：数字放大收紧、单位收小退后、中点做呼吸。
+   四格等分的 label+number 读起来是表格表头，不是概览。 */
+.stat-line {
+  margin: var(--sp-4) 0 var(--sp-6);
+  color: var(--muted); font-size: 12px; line-height: 1.5;
+}
+.stat-line b {
+  margin-right: 3px; color: var(--text);
+  font-size: 21px; font-weight: 650;
+  font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+}
+.stat-line i {
+  margin: 0 12px; color: var(--faint);
+  font-style: normal; font-size: 11px; vertical-align: 1px;
+}

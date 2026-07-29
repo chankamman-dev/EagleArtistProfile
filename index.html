@@ -36,13 +36,12 @@
         <button id="pinButton" class="icon-button" type="button" aria-pressed="false" title="窗口置顶">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 4 6 6-3 1-4 4-1 5-2-2 1-4-5-5-4 1-2-2 5-1 4-4 1-3Z"/></svg>
         </button>
-        <button id="pickFolderButton" class="button button--primary" type="button" title="从资源库里挑选一个文件夹建档">
+        <button id="pickFolderButton" class="button button--secondary" type="button" title="从资源库里挑选一个文件夹建档">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3Z"/><path d="m15.5 13.5 2.2 2.2"/><circle cx="13" cy="11" r="2.6"/></svg>
           选择文件夹…
         </button>
-        <button id="addCurrentFolderButton" class="button button--quiet" type="button" title="为 Eagle 中当前选中的文件夹建档">
+        <button id="addCurrentFolderButton" class="icon-button" type="button" title="为 Eagle 中当前选中的文件夹建档">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3Z"/><path d="M12 12v5M9.5 14.5h5"/></svg>
-          关联当前文件夹
         </button>
       </div>
     </header>
@@ -128,12 +127,9 @@
             </div>
           </header>
 
-          <div class="stat-strip">
-            <div><span>画师档案</span><strong id="statArtists">0</strong></div>
-            <div><span>已归档作品</span><strong id="statItems">—</strong><em id="statItemsNote" class="stat-note"></em></div>
-            <div title="资源库里还没有建立画师档案的文件夹"><span>未建档文件夹</span><strong id="statUnfiled">—</strong></div>
-            <div><span>待查看收录</span><strong id="statUnread">0</strong></div>
-          </div>
+          <p class="stat-line">
+            <b id="statArtists">0</b> 位画师<i>·</i><b id="statItems">—</b> 张作品<i>·</i><b id="statUnfiled">—</b> 个文件夹待建档<i>·</i><b id="statUnread">0</b> 条待查看
+          </p>
 
           <div id="artistGrid" class="artist-grid" aria-live="polite"></div>
           <div id="emptyLibrary" class="empty-state" hidden>
