@@ -410,4 +410,23 @@ test("再次检查不会篡改已有条目的已读状态", () => {
   assert.strictEqual(state["200"], false, "用户没读过的不能因为水位线上移就被当成已读");
 });
 
+// 注解的意义在于「知道什么时候闭嘴」：数字小到没有体感时，
+// 硬凑一句「能看 2 天」比不说更假。
+test("作品数注解按量级换算，数字太小时不说话", () => {
+  assert.strictEqual(core.itemCountNote(0), "");
+  assert.strictEqual(core.itemCountNote(120), "", "三位数以下没有体感，不该硬凑");
+  // 默认速率 3 张/天配上 300 的下限，最少也有 100 天 ——
+  // 「天」这一档只在调用方给更高速率时才走得到。
+  assert.match(core.itemCountNote(600, 20), /能看 30 天$/);
+  assert.match(core.itemCountNote(600), /个月$/);
+  assert.match(core.itemCountNote(900), /个月$/);
+  // 不该出现「12 个月」这种没算完的说法
+  assert.ok(!/12 个月/.test(core.itemCountNote(1080)), core.itemCountNote(1080));
+  assert.match(core.itemCountNote(7004), /年$/);
+  // 上万时取整，不显示 6.4 年这种精度错觉
+  assert.match(core.itemCountNote(20000), /能看 18 年$/);
+  assert.strictEqual(core.itemCountNote(null), "");
+  assert.strictEqual(core.itemCountNote(NaN), "");
+});
+
 console.log("core tests passed");

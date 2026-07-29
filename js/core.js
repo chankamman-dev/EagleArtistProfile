@@ -560,6 +560,22 @@
     return value >= 10000 ? `${(value / 10000).toFixed(1)} 万张` : `${value} 张`;
   }
 
+  // 给「已归档作品」这个数字配一句人话。
+  // 一个七千多的数字本身没有体感，换算成「每天看 N 张要看多久」才有。
+  // 数字太小时不说话 —— 硬凑注解比不说更假。
+  function itemCountNote(count, perDay) {
+    const total = Number(count);
+    const rate = Number(perDay) || 3;
+    if (!Number.isFinite(total) || total < 300) return "";
+    const days = total / rate;
+    if (days >= 365) {
+      const years = days / 365;
+      return `每天看 ${rate} 张，能看 ${years >= 10 ? Math.round(years) : years.toFixed(1)} 年`;
+    }
+    if (days >= 60 && Math.round(days / 30) < 12) return `每天看 ${rate} 张，能看 ${Math.round(days / 30)} 个月`;
+    return `每天看 ${rate} 张，能看 ${Math.round(days)} 天`;
+  }
+
   function profileForItem(item, folders, profiles) {
     if (!item || !Array.isArray(item.folders)) return null;
     const folderMap = new Map(flattenFolders(folders).map((folder) => [folder.id, folder]));
@@ -673,6 +689,7 @@
     danbooruTagFromUrl,
     dedupeIdentities,
     formatItemCount,
+    itemCountNote,
     avatarHue,
     cardStatusLevel,
     lastCheckedAt,

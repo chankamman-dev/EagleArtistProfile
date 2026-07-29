@@ -915,3 +915,17 @@ body {
   background: linear-gradient(to top, rgba(12,12,15,.78), rgba(12,12,15,.34) 42%, transparent);
   pointer-events: none;
 }
+
+/* 统计数字的人话注解。数字本身没有体感，换算成时间才有。 */
+.stat-note { display: block; margin-top: 5px; color: var(--faint); font-size: 11px; font-style: normal; }
+.stat-note:empty { display: none; }
+
+/* 空状态：整个界面最适合放个性的地方 —— 它出现时用户无事可做，正好有余裕读一句人话。
+   手绘感来自不闭合的笔画与略粗的圆头线条，而不是图标库里那种等宽几何图形。 */
+.empty-state__icon--draw svg {
+  width: 64px; height: 64px; stroke-width: 2.2;
+  stroke-linecap: round; stroke-linejoin: round; fill: none;
+  color: var(--faint); opacity: .85;
+}
+.empty-state__icon--draw .draw-nib { stroke: var(--accent); }
+.empty-state h3 { letter-spacing: -.01em; }

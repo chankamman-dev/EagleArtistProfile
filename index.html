@@ -130,18 +130,21 @@
 
           <div class="stat-strip">
             <div><span>画师档案</span><strong id="statArtists">0</strong></div>
-            <div><span>已归档作品</span><strong id="statItems">—</strong></div>
+            <div><span>已归档作品</span><strong id="statItems">—</strong><em id="statItemsNote" class="stat-note"></em></div>
             <div title="资源库里还没有建立画师档案的文件夹"><span>未建档文件夹</span><strong id="statUnfiled">—</strong></div>
             <div><span>待查看收录</span><strong id="statUnread">0</strong></div>
           </div>
 
           <div id="artistGrid" class="artist-grid" aria-live="polite"></div>
           <div id="emptyLibrary" class="empty-state" hidden>
-            <div class="empty-state__icon">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V7h5l2 2h9v10Z"/><path d="M12 12v4M10 14h4"/></svg>
+            <div class="empty-state__icon empty-state__icon--draw">
+              <svg viewBox="0 0 64 64" aria-hidden="true">
+                <path d="M13 47c6-14 13-24 21-30 5-4 9-4 11-1 2 4-1 9-8 15-7 6-16 11-24 14 10 3 21 1 30-5"/>
+                <path d="M44 15l7 7" class="draw-nib"/>
+              </svg>
             </div>
-            <h3>建立第一份画师档案</h3>
-            <p>在 Eagle 中选中画师文件夹，然后点击右上角“关联当前文件夹”。</p>
+            <h3>还空着</h3>
+            <p>挑一个画师文件夹建档，这里就会热闹起来。</p>
           </div>
         </div>
 
@@ -163,8 +166,8 @@
             <div class="empty-state__icon">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h4l2 3 3-7 2 4h3"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
             </div>
-            <h3>暂时没有待处理更新</h3>
-            <p>为画师绑定 Danbooru 后，可以手动检查最近的新收录。</p>
+            <h3>都看完了</h3>
+            <p>绑定 Danbooru 之后，新收录会自己排队等在这里。</p>
           </div>
         </div>
 
@@ -316,8 +319,8 @@
             <div class="empty-state__icon">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="m8 10 4 4 4-4"/><rect x="3" y="17" width="18" height="4" rx="1"/></svg>
             </div>
-            <h3>还没有查找结果</h3>
-            <p>填入检索式后点「查找可采集作品」。已在库中的作品会被自动排除，向下滚动可继续加载。</p>
+            <h3>等你出题</h3>
+            <p>填个检索式开始找。已经在库里的会自动跳过，向下滚可以一直翻。</p>
           </div>
         </div>
       </section>
