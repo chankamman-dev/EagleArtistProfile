@@ -7,6 +7,7 @@
   const harvest = window.ArtistLibraryHarvest;
   const sound = window.ArtistLibraryFeedback.createPlayer({ storage: window.localStorage });
   const dissolve = window.ArtistLibraryDissolve;
+  const tally = window.ArtistLibraryTally;
   // 与 inspector.js 共用同一个键，用于跨窗口传递"要看哪位画师"。
   const FOCUS_KEY = "eagle-artist-library-focus";
   const LIBRARY_VIEW_KEY = "artistProfile.libraryView";
@@ -362,6 +363,66 @@
     dom.displaySettingsButton.setAttribute("aria-expanded", String(open));
   }
 
+  const tallyState = new Map();
+  const tallyFrames = new Map();
+
+  function paintTally(node, value, suffix) {
+    const key = node.id;
+    const previous = tallyState.get(key);
+    const text = (n) => `${n}${suffix || ""}`;
+    if (!tally.shouldAnimate(previous, value, { reducedMotion: prefersReducedMotion() })) {
+      tallyState.set(key, value);
+      node.textContent = Number.isFinite(Number(value)) ? text(value) : String(value);
+      return;
+    }
+    // 作品数是逐个画师异步到达的，每次到达都会重渲染。
+    // 不取消上一轮就会有多个 rAF 循环同时写同一个节点 ——
+    // 最后结束的那个不一定是最新的，数字会停在中途的旧值。
+    const running = tallyFrames.get(key);
+    if (running) cancelAnimationFrame(running.frame);
+    if (running) clearTimeout(running.guard);
+
+    // 页面不可见时 rAF 完全停摆（实测 500ms 内 0 帧）——
+    // 插件窗口被遮挡或切后台都会命中，动画会永远卡在中途。
+    if (document.hidden) {
+      const direct = Number(value);
+      tallyState.set(key, direct);
+      node.textContent = text(direct);
+      return;
+    }
+    // 从「屏幕上此刻的数字」起步，而不是上一次的目标值，
+    // 这样被打断时不会跳回去重数。
+    const shown = parseInt(String(node.textContent).replace(/[^0-9-]/g, ""), 10);
+    const from = Number.isFinite(shown) ? shown : 0;
+    const to = Number(value);
+    tallyState.set(key, to);
+    const duration = tally.durationFor(Math.abs(to - from));
+    const started = performance.now();
+    const step = (now) => {
+      const elapsed = now - started;
+      node.textContent = text(tally.valueAt(from, to, elapsed, duration));
+      if (elapsed < duration) {
+        tallyFrames.set(key, { frame: requestAnimationFrame(step), guard });
+      } else {
+        clearTimeout(guard);
+        tallyFrames.delete(key);
+      }
+    };
+    // 兜底：rAF 若中途被挂起（切后台、窗口被遮挡），到点直接落到终值，
+    // 绝不把一个中途的数字留在屏幕上冒充结果。
+    const guard = window.setTimeout(() => {
+      const pending = tallyFrames.get(key);
+      if (pending) cancelAnimationFrame(pending.frame);
+      tallyFrames.delete(key);
+      node.textContent = text(to);
+    }, duration + 400);
+    tallyFrames.set(key, { frame: requestAnimationFrame(step), guard });
+  }
+
+  function prefersReducedMotion() {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
   function renderStats() {
     const items = profiles();
     const unread = items.reduce((sum, profile) => sum + unreadUpdates(profile), 0);
@@ -376,21 +437,19 @@
     dom.filterXCount.textContent = xCount;
     dom.filterDanbooruCount.textContent = danbooruCount;
     dom.filterUnlinkedCount.textContent = unlinkedCount;
-    dom.statArtists.textContent = items.length;
-    dom.statUnread.textContent = unread;
+    paintTally(dom.statArtists, items.length);
+    paintTally(dom.statUnread, unread);
     // 作品总数依赖逐张异步查询，先显示已知部分，随卡片计数陆续补齐；
     // 没数完时加省略号，避免把不完整的数字当成确定值。
     const counted = items.map((profile) => countCache.get(profile.id))
       .filter((value) => Number.isFinite(value));
     const totalItems = counted.reduce((sum, value) => sum + value, 0);
-    dom.statItems.textContent = counted.length
-      ? `${totalItems}${counted.length < items.length ? "…" : ""}`
-      : "—";
+    if (counted.length) paintTally(dom.statItems, totalItems, counted.length < items.length ? "…" : "");
+    else dom.statItems.textContent = "—";
     // 未建档文件夹：提示资源库里还有多少素材没被纳入画师索引。
     const filed = new Set(items.flatMap((profile) => profile.folderIds));
-    dom.statUnfiled.textContent = state.folders.length
-      ? String(state.folders.filter((folder) => !filed.has(folder.id)).length)
-      : "—";
+    if (state.folders.length) paintTally(dom.statUnfiled, state.folders.filter((folder) => !filed.has(folder.id)).length);
+    else dom.statUnfiled.textContent = "—";
   }
 
   function renderLibrary() {

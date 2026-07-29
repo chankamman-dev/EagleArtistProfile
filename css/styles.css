@@ -949,3 +949,46 @@ body {
   margin: 0 12px; color: var(--faint);
   font-style: normal; font-size: 11px; vertical-align: 1px;
 }
+
+/* ---- 有机的等待与出现 ----
+   参考 yui540 的动效集：那里的魅力不在炫技，而在每个状态都有一个小场景。
+   这里不放吉祥物，但沿用同一个原理 —— 状态要有生命，运动要有机。 */
+
+/* 空状态：笔自己把那条线画出来，画完停一拍再重来。
+   stroke-dashoffset 让笔画有「书写」的方向感，纯淡入没有这个信息。 */
+.empty-state__icon--draw svg path { stroke-dasharray: 200; }
+.empty-state__icon--draw svg path:first-child {
+  animation: draw-stroke 4.2s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+}
+.empty-state__icon--draw .draw-nib {
+  stroke-dasharray: 14;
+  animation: draw-nib 4.2s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+}
+@keyframes draw-stroke {
+  0%   { stroke-dashoffset: 200; }
+  45%  { stroke-dashoffset: 0; }
+  85%  { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes draw-nib {
+  0%, 8%  { stroke-dashoffset: 14; }
+  50%     { stroke-dashoffset: 0; }
+  85%     { stroke-dashoffset: 0; opacity: 1; }
+  100%    { stroke-dashoffset: 0; opacity: 0; }
+}
+
+/* 图片显影：从模糊放大收到清晰，像照片在显影液里浮出来。
+   单纯的 opacity 淡入没有「正在成形」的过程感。 */
+.harvest-card__thumb img,
+.update-card__image img {
+  filter: blur(12px); transform: scale(1.06);
+  transition: opacity 420ms ease, filter 520ms var(--ease-out), transform 520ms var(--ease-out);
+}
+.harvest-card__thumb.is-loaded img,
+.update-card__image.is-loaded img { filter: blur(0); transform: scale(1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .empty-state__icon--draw svg path,
+  .empty-state__icon--draw .draw-nib { animation: none; stroke-dashoffset: 0; }
+  .harvest-card__thumb img, .update-card__image img { filter: none; transform: none; }
+}
