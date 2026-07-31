@@ -35,9 +35,35 @@ function devHtml() {
   return raw.replace(marker, '<script src="js/dev-eagle.js"></script>\n  ' + marker);
 }
 
+// 假作品图走真实 HTTP 路由，而不是 data URI ——
+// core.normalizeUrl 只接受 http(s)，data URI 会被判为无效地址，
+// 收件箱因此全是「无预览」，而这套界面的主角恰恰是作品图本身。
+// 走 HTTP 还能顺带真实测到加载、显影、error 自愈这条链路。
+function artSvg(seed, dark) {
+  let hash = 0;
+  for (const ch of String(seed)) hash = (hash * 31 + ch.codePointAt(0)) % 360;
+  const l1 = dark ? 16 : 60;
+  const l2 = dark ? 8 : 36;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="540">`
+    + `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">`
+    + `<stop offset="0" stop-color="hsl(${hash},58%,${l1}%)"/>`
+    + `<stop offset="1" stop-color="hsl(${(hash + 70) % 360},52%,${l2}%)"/></linearGradient></defs>`
+    + `<rect width="720" height="540" fill="url(#g)"/>`
+    + `<circle cx="500" cy="200" r="150" fill="hsl(${(hash + 150) % 360},66%,${dark ? 26 : 76}%)" opacity=".5"/>`
+    + `<circle cx="230" cy="400" r="90" fill="hsl(${(hash + 250) % 360},60%,${dark ? 30 : 82}%)" opacity=".4"/>`
+    + `<text x="28" y="504" font-size="30" fill="rgba(255,255,255,.42)" font-family="sans-serif">${seed}</text>`
+    + `</svg>`;
+}
+
 http.createServer((request, response) => {
   try {
     const url = new URL(request.url, `http://localhost:${PORT}`);
+    if (url.pathname.startsWith("/art/")) {
+      const seed = decodeURIComponent(url.pathname.slice(5).replace(/\.svg$/, ""));
+      response.writeHead(200, { "Content-Type": MIME[".svg"] });
+      response.end(artSvg(seed, url.searchParams.get("dark") === "1"));
+      return;
+    }
     if (url.pathname === "/" || url.pathname === "/dev.html") {
       response.writeHead(200, { "Content-Type": MIME[".html"] });
       response.end(devHtml());

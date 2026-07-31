@@ -561,29 +561,46 @@
     renderUpdates();
   }
 
+  // 新收录的主角是那张画。收起时整张卡就是作品本身，展开后才铺开标签与操作。
+  // 此前是 88px 缩略图配一排等权重文字按钮 —— 既看不清画，也分不出该先做什么。
   function updateCardMarkup(profile, update) {
     const saved = Boolean(update.savedToEagle);
+    const id = core.escapeHtml(update.id);
+    const pid = core.escapeHtml(profile.id);
+    const tags = [...(update.characterTags || []), ...(update.workTags || [])].slice(0, 6);
     return `
-      <article class="update-card${update.seen ? "" : " is-unread"}">
-        <div class="update-card__image">
-          ${update.previewUrl
-            ? `<img alt="" loading="lazy" referrerpolicy="no-referrer"
-                 src="${core.escapeHtml(update.previewUrl)}"
-                 data-preview-src="${core.escapeHtml(update.previewUrl)}">`
-            : `<span class="update-card__image-empty">无预览</span>`}
-        </div>
-        <div class="update-card__body">
-          <strong>${core.escapeHtml(profile.displayName)} · Danbooru 新收录</strong>
-          <span>#${core.escapeHtml(update.externalId)} · 收录于 ${core.escapeHtml(core.formatDate(update.indexedAt))}</span>
-          <div class="update-card__actions">
-            <button class="update-card__save${saved ? " is-saved" : ""}" type="button"
-              data-save-update="${core.escapeHtml(update.id)}"
-              data-profile-id="${core.escapeHtml(profile.id)}"
-              ${saved ? "disabled" : ""}>${saved ? "已保存至 Eagle" : "保存到 Eagle"}</button>
-            <button type="button" data-open-update="${core.escapeHtml(update.pageUrl)}">查看条目</button>
-            ${update.sourceUrl ? `<button type="button" data-open-update="${core.escapeHtml(update.sourceUrl)}">原始来源</button>` : ""}
-            <button type="button" data-mark-update="${core.escapeHtml(update.id)}" data-profile-id="${core.escapeHtml(profile.id)}">${update.seen ? "标为未读" : "标为已读"}</button>
-            <button type="button" data-profile-id="${core.escapeHtml(profile.id)}" data-edit-profile>画师档案</button>
+      <article class="update-card${update.seen ? "" : " is-unread"}${saved ? " is-saved" : ""}"
+        data-update-id="${id}">
+        <button class="update-card__tile" type="button" data-toggle-update="${id}"
+          aria-expanded="false" aria-label="展开 #${core.escapeHtml(update.externalId)} 的详情">
+          <span class="update-card__image">
+            ${update.previewUrl
+              ? `<img alt="" loading="lazy" referrerpolicy="no-referrer"
+                   src="${core.escapeHtml(update.previewUrl)}"
+                   data-preview-src="${core.escapeHtml(update.previewUrl)}">`
+              : `<span class="update-card__image-empty">无预览</span>`}
+          </span>
+          ${update.seen ? "" : `<span class="update-card__flag">新</span>`}
+          ${saved ? `<span class="update-card__tick" title="已保存至 Eagle">✓</span>` : ""}
+          <span class="update-card__cap">
+            <b>${core.escapeHtml(profile.displayName)}</b>
+            <i>#${core.escapeHtml(update.externalId)} · ${core.escapeHtml(core.formatDate(update.indexedAt))}</i>
+          </span>
+        </button>
+        <div class="update-card__panel">
+          <div class="update-card__panel-inner">
+            ${tags.length ? `<div class="update-card__tags">${
+              tags.map((tag) => `<span>${core.escapeHtml(tag)}</span>`).join("")
+            }</div>` : ""}
+            <div class="update-card__actions">
+              <button class="update-card__save${saved ? " is-saved" : ""}" type="button"
+                data-save-update="${id}" data-profile-id="${pid}"
+                ${saved ? "disabled" : ""}>${saved ? "已在库中" : "保存到 Eagle"}</button>
+              <button type="button" data-open-update="${core.escapeHtml(update.pageUrl)}">Danbooru</button>
+              ${update.sourceUrl ? `<button type="button" data-open-update="${core.escapeHtml(update.sourceUrl)}">原始来源</button>` : ""}
+              <button type="button" data-mark-update="${id}" data-profile-id="${pid}">${update.seen ? "标为未读" : "标为已读"}</button>
+              <button type="button" data-profile-id="${pid}" data-edit-profile>档案</button>
+            </div>
           </div>
         </div>
       </article>
@@ -631,6 +648,20 @@
     dom.emptyUpdates.hidden = entries.length > 0;
     dom.markAllReadButton.disabled = !entries.some(({ update }) => !update.seen);
     renderStats();
+  }
+
+  // 手风琴：同时只开一张。收件箱里的卡片是并列的线索，
+  // 允许多张同时展开会让页面在滚动中不断变高，读起来很晕。
+  function toggleUpdateCard(card) {
+    if (!card) return;
+    const opening = !card.classList.contains("is-open");
+    dom.updateGrid.querySelectorAll(".update-card.is-open").forEach((node) => {
+      if (node === card) return;
+      node.classList.remove("is-open");
+      node.querySelector("[data-toggle-update]").setAttribute("aria-expanded", "false");
+    });
+    card.classList.toggle("is-open", opening);
+    card.querySelector("[data-toggle-update]").setAttribute("aria-expanded", String(opening));
   }
 
   function renderAll() {
@@ -2989,6 +3020,13 @@
     });
     dom.deleteButton.addEventListener("click", deleteProfile);
     dom.updateGrid.addEventListener("click", async (event) => {
+      // 展开必须先于其它判断：面板里的按钮都在卡片内部，
+      // 顺序反了会导致点开一张卡就顺手触发了里面的动作。
+      const toggle = event.target.closest("[data-toggle-update]");
+      if (toggle) {
+        toggleUpdateCard(toggle.closest(".update-card"));
+        return;
+      }
       const save = event.target.closest("[data-save-update]");
       if (save) {
         await saveUpdateToEagle(save.dataset.profileId, save.dataset.saveUpdate, save);

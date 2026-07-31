@@ -234,19 +234,6 @@ h1, h2, h3, p { margin: 0; }
 .update-group__identity strong { font-size: 13px; }
 .update-group__identity span { margin-top: 3px; color: var(--muted); font-size: 11px; }
 .update-group__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 13px; }
-.update-card { display: grid; grid-template-columns: 88px minmax(0,1fr); min-height: 112px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); }
-.update-card.is-unread { border-color: rgba(100,218,198,.25); }
-.update-card__image { display: grid; place-items: center; background: var(--field); color: var(--faint); font-size: 11px; }
-.update-card__image img { width: 100%; height: 100%; object-fit: cover; }
-.update-card__body { min-width: 0; padding: 13px; }
-.update-card__body strong, .update-card__body span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.update-card__body strong { font-size: 12px; }
-.update-card__body span { margin-top: 4px; color: var(--muted); font-size: 11px; }
-.update-card__actions { display: flex; gap: 10px; margin-top: 13px; }
-.update-card__actions button { border: 0; padding: 0; background: transparent; color: var(--accent); font-size: 11px; cursor: pointer; }
-.update-card__actions button:disabled { cursor: default; color: var(--muted); }
-.update-card__save { font-weight: 700; }
-.update-card__save.is-saved { color: var(--muted); }
 
 .empty-state { display: grid; place-items: center; align-content: center; min-height: 420px; text-align: center; }
 .empty-state__icon { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); color: var(--muted); }
@@ -789,19 +776,6 @@ body[data-theme="LIGHT"] .drawer-footer, body[data-theme="LIGHTGRAY"] .drawer-fo
 /* 收件箱预览：与采集卡同一套处理。
    加载成功前隐藏 <img>，否则会露出浏览器自带的破图图标；
    自愈重试期间同样有这段窗口。 */
-.update-card__image { position: relative; overflow: hidden; }
-.update-card__image img { opacity: 0; transition: opacity 200ms ease; }
-.update-card__image.is-loaded img { opacity: 1; }
-.update-card__image::before { content: ""; position: absolute; inset: 0;
-  background: linear-gradient(100deg, var(--field) 30%, rgba(255,255,255,.045) 50%, var(--field) 70%) 0 0 / 300% 100%;
-  animation: thumb-shimmer 1.4s ease-in-out infinite; }
-.update-card__image.is-loaded::before,
-.update-card__image.is-broken::before,
-.update-card__image:has(.update-card__image-empty)::before { display: none; }
-.update-card__image.is-broken img { display: none; }
-.update-card__image.is-broken::after { content: "预览不可用"; position: absolute; inset: 0;
-  display: grid; place-items: center; color: var(--faint); font-size: 11px; }
-.update-card__image-empty { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .update-card__image::before { animation: none; } }
 
 /* ---- 搜索框清空：文字上浮溶解 ----
@@ -980,15 +954,123 @@ body {
 /* 图片显影：从模糊放大收到清晰，像照片在显影液里浮出来。
    单纯的 opacity 淡入没有「正在成形」的过程感。 */
 .harvest-card__thumb img,
-.update-card__image img {
-  filter: blur(12px); transform: scale(1.06);
-  transition: opacity 420ms ease, filter 520ms var(--ease-out), transform 520ms var(--ease-out);
-}
 .harvest-card__thumb.is-loaded img,
-.update-card__image.is-loaded img { filter: blur(0); transform: scale(1); }
 
 @media (prefers-reduced-motion: reduce) {
   .empty-state__icon--draw svg path,
   .empty-state__icon--draw .draw-nib { animation: none; stroke-dashoffset: 0; }
   .harvest-card__thumb img, .update-card__image img { filter: none; transform: none; }
+}
+
+/* ---- 更新收件箱：收起是作品，展开是详情 ----
+   新收录的主角是那张画。此前 88px 缩略图配一排等权重文字按钮，
+   既看不清画，也分不出该先做什么。 */
+.update-card {
+  position: relative; overflow: hidden;
+  border-radius: var(--radius-lg); background: var(--panel);
+  box-shadow: 0 1px 2px rgba(0,0,0,.32), 0 4px 12px rgba(0,0,0,.22);
+  transition: box-shadow 220ms ease, transform 220ms var(--ease-out);
+}
+.update-card::after {
+  content: ""; position: absolute; z-index: 4; inset: 0; border-radius: inherit;
+  border: 1px solid var(--border); pointer-events: none;
+  transition: border-color 200ms ease;
+}
+.update-card.is-unread::after { border-color: rgba(100,218,198,.32); }
+.update-card.is-open { box-shadow: 0 2px 4px rgba(0,0,0,.3), 0 18px 40px rgba(0,0,0,.42); }
+
+/* 整块图就是触发区 */
+.update-card__tile {
+  position: relative; display: block; width: 100%; padding: 0;
+  border: 0; outline: 0; background: none; cursor: pointer;
+}
+.update-card__image {
+  position: relative; display: block; aspect-ratio: 4 / 3;
+  overflow: hidden; background: var(--field);
+}
+.update-card__image img { width: 100%; height: 100%; object-fit: cover; }
+/* 展开时图片微微推近，像被拿到眼前 */
+.update-card.is-open .update-card__image img { transform: scale(1.04); }
+
+.update-card__image-empty {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: var(--faint); font-size: 11px;
+}
+.update-card__image.is-broken img { display: none; }
+.update-card__image.is-broken::after {
+  content: "预览不可用"; position: absolute; inset: 0;
+  display: grid; place-items: center; color: var(--faint); font-size: 11px;
+}
+
+/* 底部说明压在图上，用渐变保证任意插画都读得清 */
+.update-card__cap {
+  position: absolute; z-index: 2; right: 0; bottom: 0; left: 0;
+  display: grid; gap: 2px; padding: 22px 12px 10px; text-align: left;
+  background: linear-gradient(to top, rgba(10,10,13,.88), rgba(10,10,13,.5) 46%, transparent);
+}
+.update-card__cap b {
+  overflow: hidden; color: #fff; font-size: 12px; font-weight: 650;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.update-card__cap i {
+  color: rgba(255,255,255,.66); font-size: 11px; font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.update-card__flag {
+  position: absolute; z-index: 3; top: 9px; left: 9px;
+  padding: 2px 7px; border-radius: 999px;
+  background: var(--accent); color: #06231e; font-size: 11px; font-weight: 700;
+}
+.update-card__tick {
+  position: absolute; z-index: 3; top: 9px; right: 9px;
+  display: grid; width: 20px; height: 20px; place-items: center;
+  border-radius: 50%; background: rgba(10,10,13,.66); backdrop-filter: blur(6px);
+  color: var(--accent); font-size: 11px;
+}
+
+/* 展开面板：grid-template-rows 0fr → 1fr 是唯一能平滑动到 auto 高度的写法。
+   max-height 猜一个大值会让缓动在真实高度处突然「断掉」。 */
+.update-card__panel {
+  display: grid; grid-template-rows: 0fr;
+  transition: grid-template-rows 300ms var(--ease-out);
+}
+.update-card.is-open .update-card__panel { grid-template-rows: 1fr; }
+.update-card__panel-inner { min-height: 0; overflow: hidden; }
+.update-card__panel-inner > * {
+  opacity: 0; transform: translateY(4px);
+  transition: opacity 200ms ease, transform 240ms var(--ease-out);
+}
+/* 内容比容器晚一拍出现，读起来是「先让位、再填入」 */
+.update-card.is-open .update-card__panel-inner > * {
+  opacity: 1; transform: none; transition-delay: 120ms;
+}
+
+.update-card__tags {
+  display: flex; flex-wrap: wrap; gap: 5px; padding: 11px 12px 0;
+}
+.update-card__tags span {
+  padding: 2px 8px; border-radius: 999px;
+  background: rgba(255,255,255,.07); color: var(--muted); font-size: 11px;
+}
+.update-card__actions {
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 11px 12px 12px;
+}
+.update-card__actions button {
+  min-height: 27px; padding: 0 10px; border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: transparent;
+  color: var(--muted); cursor: pointer; font-size: 11px;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+.update-card__actions button:hover { border-color: var(--border-strong); color: var(--text); }
+/* 保存是这里唯一的主操作，其余都是旁路 */
+.update-card__save { border-color: transparent !important; background: var(--accent) !important; color: #06231e !important; font-weight: 650; }
+.update-card__save:hover { background: var(--accent-hover) !important; }
+.update-card__save.is-saved { background: rgba(255,255,255,.08) !important; color: var(--muted) !important; cursor: default; }
+
+.update-card__image img, .update-card__image { transition: transform 320ms var(--ease-out); }
+
+@media (prefers-reduced-motion: reduce) {
+  .update-card, .update-card__panel, .update-card__panel-inner > *,
+  .update-card__image img { transition-duration: 0ms; }
 }

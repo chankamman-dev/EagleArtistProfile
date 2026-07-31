@@ -10,26 +10,9 @@
   const LIBRARY = { name: "开发样例库", path: "G:/dev-sample.library", modificationTime: Date.now() };
   const DAY = 24 * 60 * 60 * 1000;
 
-  // ---- 假插画：SVG 渐变 data URI，色相由名字决定，离线可用 ----
-  function hueOf(text) {
-    let hash = 0;
-    for (const ch of text) hash = (hash * 31 + ch.codePointAt(0)) % 360;
-    return hash;
-  }
-
+  // ---- 假插画：由 dev-server 的 /art/ 路由生成，走真实 HTTP ----
   function artFor(name, dark) {
-    const h = hueOf(name);
-    const l1 = dark ? 16 : 62;
-    const l2 = dark ? 8 : 38;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400">`
-      + `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">`
-      + `<stop offset="0" stop-color="hsl(${h},62%,${l1}%)"/>`
-      + `<stop offset="1" stop-color="hsl(${(h + 70) % 360},55%,${l2}%)"/></linearGradient></defs>`
-      + `<rect width="640" height="400" fill="url(#g)"/>`
-      + `<circle cx="470" cy="150" r="120" fill="hsl(${(h + 150) % 360},70%,${dark ? 26 : 78}%)" opacity=".55"/>`
-      + `<text x="24" y="376" font-size="28" fill="rgba(255,255,255,.35)" font-family="sans-serif">${name}</text>`
-      + `</svg>`;
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    return `${location.origin}/art/${encodeURIComponent(name)}.svg${dark ? "?dark=1" : ""}`;
   }
 
   // ---- 画师文件夹与素材 ----
@@ -131,6 +114,9 @@
       id: `danbooru:${id}`, externalId: String(id), platform: "danbooru",
       title: `新收录 #${id}`, pageUrl: `https://danbooru.donmai.us/posts/${id}`,
       previewUrl: artFor(`post${id}`, false), indexedAt: new Date(now - id % 5 * DAY).toISOString(),
+      characterTags: ["naruto_maki_(naruto05)", "okabe_rintarou"],
+      workTags: ["girls_band_cry", "steins;gate"],
+      sourceUrl: `https://x.com/artist/status/${id}`,
       seen
     });
 
