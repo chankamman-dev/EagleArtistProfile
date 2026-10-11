@@ -122,14 +122,75 @@ test("来源头像解析可注入页面读取器，登录受限平台不污染�
         preview_file_url: "https://cdn.donmai.us/preview.jpg",
         large_file_url: "https://cdn.donmai.us/sample.jpg",
         file_url: "https://cdn.donmai.us/original.jpg",
+        file_ext: "jpg",
+        file_size: 819200,
+        score: 3,
+        rating: "s",
+        tag_string_artist: "artist_a",
+        tag_string_general: "1girl aquarium",
         tag_string_character: "character_a",
-        tag_string_copyright: "work_a"
+        tag_string_copyright: "work_a",
+        tag_string_meta: "highres"
       }])
     );
     assert.strictEqual(updates[0].id, "danbooru:11740486");
     assert.strictEqual(updates[0].sourceUrl, "https://x.com/artist/status/1");
     assert.strictEqual(updates[0].imageUrl, "https://cdn.donmai.us/original.jpg");
+    assert.strictEqual(updates[0].largeImageUrl, "https://cdn.donmai.us/sample.jpg");
+    assert.deepStrictEqual(updates[0].generalTags, ["1girl", "aquarium"]);
     assert.deepStrictEqual(updates[0].characterTags, ["character_a"]);
+    assert.deepStrictEqual(updates[0].metaTags, ["highres"]);
+    assert.strictEqual(updates[0].fileSize, 819200);
+  });
+
+  await test("作品详情会补齐原图、完整分类标签与作者原文", async () => {
+    const calls = [];
+    const detail = await connectors.fetchPostDetails("11902132", async (url) => {
+      calls.push(url);
+      if (url.includes("artist_commentary.json")) {
+        return response({
+          original_title: "",
+          original_description: "結衣ちゃんと水族館デート🪼",
+          translated_description: "与结衣的水族馆约会"
+        });
+      }
+      return response({
+        id: 11902132,
+        file_url: "https://cdn.donmai.us/original.jpg",
+        large_file_url: "https://cdn.donmai.us/sample.jpg",
+        preview_file_url: "https://cdn.donmai.us/preview.jpg",
+        file_ext: "jpg",
+        file_size: 819200,
+        image_width: 2027,
+        image_height: 3000,
+        rating: "s",
+        score: 3,
+        source: "https://x.com/ponkan_8/status/1",
+        tag_string_artist: "ponkan_8",
+        tag_string_copyright: "yahari_ore_no_seishun_lovecome_wa_machigatteiru.",
+        tag_string_character: "yuigahama_yui",
+        tag_string_general: "1girl aquarium holding_drink",
+        tag_string_meta: "highres official_art"
+      });
+    });
+    assert.strictEqual(calls.length, 2);
+    assert.strictEqual(detail.imageUrl, "https://cdn.donmai.us/original.jpg");
+    assert.strictEqual(detail.width, 2027);
+    assert.strictEqual(detail.detailsLoaded, true);
+    assert.deepStrictEqual(detail.artistTags, ["ponkan_8"]);
+    assert.deepStrictEqual(detail.metaTags, ["highres", "official_art"]);
+    assert.strictEqual(detail.commentary.originalDescription, "結衣ちゃんと水族館デート🪼");
+    assert.strictEqual(detail.commentary.translatedDescription, "与结衣的水族馆约会");
+  });
+
+  await test("没有作者原文的 404 是正常空状态", async () => {
+    const commentary = await connectors.fetchArtistCommentary("11902132", async () => response({}, 404));
+    assert.deepStrictEqual(commentary, {
+      originalTitle: "",
+      originalDescription: "",
+      translatedTitle: "",
+      translatedDescription: ""
+    });
   });
 
   await test("429 会返回可理解的限流错误", async () => {

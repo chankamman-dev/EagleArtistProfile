@@ -8,7 +8,7 @@
   "use strict";
 
   const DANBOORU_ORIGIN = "https://danbooru.donmai.us";
-  const USER_AGENT = "EagleArtistLibrary/0.2";
+  const USER_AGENT = "EagleArtistLibrary/0.8.2";
 
   // Danbooru 的慢查询会返回 500 + ActiveRecord::QueryCanceled。
   // 这类错误重试无益，且要给用户一句能看懂的话。
@@ -260,6 +260,7 @@
   }
 
   function normalizeDanbooruPost(raw) {
+    const tags = (value) => core.cleanText(value).split(/\s+/).filter(Boolean);
     return core.normalizeUpdate({
       id: `danbooru:${raw.id}`,
       platform: "danbooru",
@@ -268,12 +269,49 @@
       pageUrl: `${DANBOORU_ORIGIN}/posts/${raw.id}`,
       sourceUrl: raw.source,
       previewUrl: raw.preview_file_url,
+      largeImageUrl: raw.large_file_url,
       // 收件箱允许用户明确保存这条线索，因此这里必须保留原图地址。
       // 预览仍单独走 previewUrl，不会因为保存能力而让列表加载原图。
       imageUrl: raw.file_url || raw.large_file_url,
+      width: raw.image_width,
+      height: raw.image_height,
       indexedAt: raw.created_at,
-      characterTags: core.cleanText(raw.tag_string_character).split(/\s+/).filter(Boolean),
-      workTags: core.cleanText(raw.tag_string_copyright).split(/\s+/).filter(Boolean)
+      artistTags: tags(raw.tag_string_artist),
+      generalTags: tags(raw.tag_string_general),
+      characterTags: tags(raw.tag_string_character),
+      workTags: tags(raw.tag_string_copyright),
+      metaTags: tags(raw.tag_string_meta),
+      score: raw.score,
+      rating: raw.rating,
+      fileExt: raw.file_ext,
+      fileSize: raw.file_size,
+      commentary: raw.artist_commentary,
+      detailsLoaded: Boolean(raw.details_loaded)
+    });
+  }
+
+  async function fetchArtistCommentary(postId, fetchImpl) {
+    const id = core.cleanText(postId);
+    if (!/^\d+$/.test(id)) throw new Error("作品缺少有效的 Danbooru ID。");
+    try {
+      const value = await requestJson(`/posts/${id}/artist_commentary.json`, {}, fetchImpl);
+      return core.normalizeArtistCommentary(value);
+    } catch (error) {
+      // 没有作者简介是正常数据状态，不应把详情页或保存流程判作失败。
+      if (Number(error && error.status) === 404) return core.normalizeArtistCommentary();
+      throw error;
+    }
+  }
+
+  async function fetchPostDetails(postId, fetchImpl) {
+    const id = core.cleanText(postId);
+    if (!/^\d+$/.test(id)) throw new Error("作品缺少有效的 Danbooru ID。");
+    const post = await requestJson(`/posts/${id}.json`, {}, fetchImpl);
+    const commentary = await fetchArtistCommentary(id, fetchImpl);
+    return normalizeDanbooruPost({
+      ...post,
+      artist_commentary: commentary,
+      details_loaded: true
     });
   }
 
@@ -285,8 +323,10 @@
       tags: tag,
       limit: Math.min(Math.max(Number(config.limit) || 24, 1), 50),
       only: [
-        "id", "created_at", "source", "preview_file_url", "large_file_url",
-        "file_url", "tag_string_character", "tag_string_copyright"
+        "id", "created_at", "score", "rating", "source", "file_ext", "file_size",
+        "preview_file_url", "large_file_url", "file_url", "image_width", "image_height",
+        "tag_string_general", "tag_string_artist", "tag_string_character",
+        "tag_string_copyright", "tag_string_meta"
       ].join(",")
     };
     if (config.beforeId) params.page = `b${config.beforeId}`;
@@ -454,6 +494,8 @@
     searchArtists,
     getArtist,
     normalizeDanbooruPost,
+    fetchArtistCommentary,
+    fetchPostDetails,
     fetchUpdates,
     fetchArtistPosts,
     createDanbooruIdentity

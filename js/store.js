@@ -1,10 +1,12 @@
 (function initArtistLibraryStore(root, factory) {
   const core = root.ArtistProfileCore
     || (typeof require === "function" ? require("./core.js") : null);
-  const api = factory(core);
+  const automation = root.ArtistLibraryAutomation
+    || (typeof require === "function" ? require("./automation.js") : null);
+  const api = factory(core, automation);
   if (typeof module === "object" && module.exports) module.exports = api;
   root.ArtistProfileStore = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function createArtistLibraryStore(core) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function createArtistLibraryStore(core, automation) {
   "use strict";
 
   const STORE_VERSION = 2;
@@ -73,6 +75,7 @@
       name: String(source.name || ""),
       cardLayoutVersion: 2,
       cardTheme: core.normalizeCardTheme(source.cardTheme || migratedTheme),
+      backgroundUpdates: automation.normalizeSettings(source.backgroundUpdates),
       artists
     };
   }
@@ -268,6 +271,7 @@
         name: String(libraryName || ""),
         cardLayoutVersion: 2,
         cardTheme: core.normalizeCardTheme(),
+        backgroundUpdates: automation.normalizeSettings(),
         artists: {}
       };
     }
@@ -275,6 +279,7 @@
     if (!library.artists) library.artists = {};
     library.cardLayoutVersion = 2;
     library.cardTheme = core.normalizeCardTheme(library.cardTheme);
+    library.backgroundUpdates = automation.normalizeSettings(library.backgroundUpdates);
     library.path = String(libraryPath || library.path || "");
     library.name = String(libraryName || library.name || "");
     return library;
@@ -297,6 +302,17 @@
     const library = ensureLibrary(store, libraryInfo.path, libraryInfo.name);
     library.cardTheme = core.normalizeCardTheme(theme);
     return library.cardTheme;
+  }
+
+  function getBackgroundUpdates(store, libraryPath) {
+    const library = store.libraries[libraryKey(libraryPath)];
+    return automation.normalizeSettings(library && library.backgroundUpdates);
+  }
+
+  function setBackgroundUpdates(store, libraryInfo, settings) {
+    const library = ensureLibrary(store, libraryInfo.path, libraryInfo.name);
+    library.backgroundUpdates = automation.normalizeSettings(settings);
+    return library.backgroundUpdates;
   }
 
   function getProfile(store, libraryPath, profileOrFolderId) {
@@ -356,6 +372,8 @@
     listProfiles,
     getCardTheme,
     setCardTheme,
+    getBackgroundUpdates,
+    setBackgroundUpdates,
     getProfile,
     setProfile,
     removeProfile

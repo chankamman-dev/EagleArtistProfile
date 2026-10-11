@@ -27,11 +27,12 @@
       const raw = storage && storage.getItem(PREFS_KEY);
       const value = raw ? JSON.parse(raw) : {};
       return {
-        enabled: value.enabled !== false,
+        // 资料整理是高频工作，提示音必须由用户主动开启，不能反过来占据注意力。
+        enabled: value.enabled === true,
         volume: clamp(value.volume == null ? 0.7 : Number(value.volume), 0, 1)
       };
     } catch (_) {
-      return { enabled: true, volume: 0.7 };
+      return { enabled: false, volume: 0.7 };
     }
   }
 
@@ -90,7 +91,7 @@
 
     function setPrefs(next) {
       prefs = {
-        enabled: next.enabled !== false,
+        enabled: next.enabled == null ? prefs.enabled : next.enabled === true,
         volume: clamp(next.volume == null ? prefs.volume : next.volume, 0, 1)
       };
       try {

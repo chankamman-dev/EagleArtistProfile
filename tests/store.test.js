@@ -112,6 +112,31 @@ test("Library 主题修改不会写进单个画师档案", () => {
   assert.strictEqual("imageOpacity" in storeApi.getProfile(store, library.path, profile.id).cardAppearance, false);
 });
 
+test("后台更新设置按资源库保存并经过规范化", () => {
+  const store = storeApi.emptyStore();
+  const library = { path: "D:/A.library", name: "A" };
+  storeApi.setBackgroundUpdates(store, library, {
+    enabled: true,
+    intervalHours: 12,
+    lastRunAt: 100,
+    nextRunAt: 200,
+    lastResult: { checked: 3, newCount: 2 }
+  });
+  const settings = storeApi.getBackgroundUpdates(store, library.path);
+  assert.strictEqual(settings.enabled, true);
+  assert.strictEqual(settings.intervalHours, 12);
+  assert.strictEqual(settings.lastResult.newCount, 2);
+});
+
+test("旧资源库自动获得关闭的后台更新默认值", () => {
+  const migrated = storeApi.normalizeStore({
+    libraries: { a: { path: "D:/A.library", artists: {} } }
+  });
+  const settings = storeApi.getBackgroundUpdates(migrated, "D:/A.library");
+  assert.strictEqual(settings.enabled, false);
+  assert.strictEqual(settings.intervalHours, 24);
+});
+
 test("不同资源库的画师档案互不混合", () => {
   const store = storeApi.emptyStore();
   storeApi.setProfile(store, { path: "D:/A.library", name: "A" }, {

@@ -1,10 +1,60 @@
 # 画师 Library — Agent 交接文档
 
-更新时间：2026-07-29
+更新时间：2026-08-01
 插件目录：`outputs/EagleArtistProfile`
 插件 ID：`EARTISTV001`
-manifest 版本：`0.6.1`
-自动测试：90 项，`npm.cmd test` 全绿；`npm.cmd run check` 为八个 JS 文件的 `node --check`
+manifest 版本：`0.8.0`
+自动测试：112 项，`npm.cmd test` 全绿；`npm.cmd run check` 覆盖当前全部 11 个 JS 文件
+
+## 0.8.0：统一待处理与单创作者检查
+
+### 为什么合并
+
+- “更新收件箱”和“档案补全”都回答“现在有什么需要我处理”，拆成两个入口会让用户在来源更新与图库缺口之间来回切换。
+- 现在统一进入 `updatesView` 的“待处理”，其中“新收录”负责外部 Danbooru 线索，“档案建议”负责本地客观证据。
+
+### 实现
+
+- `setView("audit")` 仍兼容旧调用，但会映射到 `updatesView`；页面不再有 `auditView` 或独立导航项。
+- `auditScope` 支持当前搜索/筛选与全部创作者；搜索或来源筛选会清空旧审计结果，防止结果与当前范围错位。
+- 档案抽屉新增“创作者检查”，先检查当前档案的 Danbooru 来源，再抽样读取最多 120 张关联素材；任何建议都不会自动写回。
+- `readProfileAudit()` 失败时会保留失败缺口，而不是把“读不到图库”误报为“没有缺口”。
+- 审计建议可逐条应用或忽略；`profile.ignoredSuggestions` 保存稳定建议键，重新审计时过滤已忽略项。
+- “重新检查”会重跑来源与本地两部分（当前没有单独拆分失败子任务），因此文案刻意不再写“重试失败项目”。
+
+### 当前边界
+
+- 单创作者来源检查复用 `checkProfileUpdatesForProfile()`，目前外部来源仍只有已确认的 Danbooru；X/微博登录态继续由 EagleDrop 或后续连接器提供。
+- `performBackgroundUpdateBatch()` 仍保留批处理专用的单次持久化路径；不要直接把它改成逐档案 `persistStore()`，否则大量档案检查会增加写盘与损坏风险。
+
+## 0.7.0：后台更新与档案补全闭环
+
+### 后台更新
+
+- `manifest.json` 已启用 `main.serviceMode: true`。Eagle 运行期间，即使主窗口隐藏，插件仍能保留计时器。
+- `library.backgroundUpdates` 只是一份资源库级配置，不是新的“订阅”实体：
+  `enabled`、`intervalHours`、`lastRunAt`、`nextRunAt` 与整批 `lastResult`。
+- 设置入口在“更新收件箱”顶部。默认关闭；用户启用后才会发起定时网络请求。
+- `performBackgroundUpdateBatch()` 串行检查所有已确认绑定的 Danbooru 身份；单项错误记入档案但不中断整批。
+- 新线索沿用现有收件箱合并与游标逻辑。整批完成后只持久化一次；自动检查发现新线索时只发一条汇总通知。
+- 后台服务不会自动下载作品。X / 微博仍只保存身份，等待 EagleDrop 或后续本地连接器提供登录态更新。
+
+### 档案补全（0.8.0 前的独立视图）
+
+- 新视图“档案补全”调用 `js/audit.js`，每份档案读取最多 120 张关联文件夹素材。
+- 客观证据来源只有三类：文件夹说明里的主页链接、Grabber 文件名第二段的画师标签、现有代表图。
+- 建议包括主页、别名、Danbooru 验证候选和头像候选；全部逐条确认，扫描本身不写回。
+- Danbooru 候选不会直接绑定，而是打开既有档案抽屉并进入原有搜索确认流程。
+- 扫描结果只保存在运行时 `state.auditResults`，重新扫描即可重建；没有增加分析记录实体。
+- 当前没有视觉模型分析。后续若接模型，应作为可选证据提供者接入审计流程，不应直接增加主观固定字段。
+
+### 新文件与约束
+
+- `js/automation.js`：间隔规范化、到期判断、下次运行和批次完成状态。
+- `js/audit.js`：Grabber 文件名解析、标签置信度统计、建议与缺口生成。
+- `tests/automation.test.js`、`tests/audit.test.js`：纯函数覆盖；`tests/store.test.js` 覆盖后台配置迁移与保存。
+- `loadContext()` 会递增上下文代次并取消旧计时器，防止切库后旧任务污染新资源库。
+- 不要把审计建议自动应用，不要把结果持久化成新实体，也不要把更新提醒等同于自动采集。
 
 ## 0.6.1：采集会话隔离与可操作的更新收件箱
 

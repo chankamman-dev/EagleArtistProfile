@@ -2,9 +2,11 @@
   "use strict";
 
   const core = window.ArtistProfileCore;
+  const automation = window.ArtistLibraryAutomation;
   const storeApi = window.ArtistProfileStore;
   const connectors = window.ArtistLibraryConnectors;
   const harvest = window.ArtistLibraryHarvest;
+  const auditor = window.ArtistLibraryAudit;
   const sound = window.ArtistLibraryFeedback.createPlayer({ storage: window.localStorage });
   const dissolve = window.ArtistLibraryDissolve;
   const tally = window.ArtistLibraryTally;
@@ -24,6 +26,7 @@
     draft: null,
     themeDraft: null,
     cardEditorMode: "background",
+    cardEditorOpen: false,
     gradientStopIndex: 0,
     gradientStopDrag: null,
     dirty: false,
@@ -48,7 +51,22 @@
     harvestRenderedQuality: "",
     harvestRenderedVersion: -1,
     lightboxIndex: 0,
-    cardDrag: null
+    harvestDetailLoadingId: "",
+    harvestDetailError: "",
+    cardDrag: null,
+    backgroundTimer: 0,
+    backgroundRun: null,
+    contextGeneration: 0,
+    auditResults: [],
+    auditRunning: false,
+    auditGeneration: 0,
+    profileCheck: null,
+    profileCheckRun: null,
+    expandedUpdateGroupId: "",
+    activeUpdateDetail: null,
+    detailLoadingId: "",
+    detailError: "",
+    viewScroll: { library: 0, updates: 0, harvest: 0, settings: 0 }
   };
 
   const dom = {};
@@ -56,18 +74,25 @@
   function bindDom() {
     for (const id of [
       "pinButton", "addCurrentFolderButton", "refreshButton", "libraryName", "profileCount",
-      "displaySettingsButton", "displaySettingsPanel", "libraryColumnCount",
+      "libraryColumnCount",
       "libraryCardWidth", "libraryCardWidthValue", "displaySettingsResetButton",
       "searchInput", "navArtistCount", "navUnreadCount", "filterAllCount", "filterXCount",
-      "filterDanbooruCount", "filterUnlinkedCount", "libraryView", "updatesView",
+      "filterDanbooruCount", "filterUnlinkedCount", "libraryView", "updatesView", "settingsView",
+      "settingsLibraryName", "settingsSoundEnabled",
       "statArtists", "statItems", "statUnfiled", "statUnread", "artistGrid",
-      "emptyLibrary", "updateGrid", "emptyUpdates", "markAllReadButton",
+       "emptyLibrary", "updateGrid", "emptyUpdates", "markAllReadButton", "saveAllUpdatesButton",
       "updatesFlatButton", "updatesGroupedButton", "drawerLayer",
+      "backgroundUpdateEnabled", "backgroundUpdateInterval", "backgroundUpdateRunNow", "backgroundUpdateSummary",
+      "backgroundUpdateState", "backgroundUpdateDot",
+      "auditScope", "auditRunButton", "auditIntro", "auditStatus",
+      "auditSummary", "auditGrid", "auditEmpty",
       "closeDrawerButton", "profileForm", "drawerTitle",
+      "profileCheck", "profileCheckSummary", "profileCheckStatus", "profileCheckResults",
+      "profileCheckButton", "profileCheckRetryButton",
       "avatarFromSelectionButton", "avatarFromFileButton", "avatarFromSourcesButton",
       "avatarSourceState", "avatarClearButton",
       "avatarFileInput", "displayName", "aliasList", "aliasInput", "addAliasButton",
-      "cardStylePreview", "cardImageStatus", "cardBackgroundFromSelectionButton",
+      "cardStylePreview", "cardImageStatus", "cardStyleToggle", "cardStyleEditorContent", "cardBackgroundFromSelectionButton",
       "cardBackgroundFromFileButton", "cardBackgroundClearButton", "cardBackgroundFileInput",
       "cardZoom", "cardZoomValue", "cardPositionX", "cardPositionXValue",
       "cardPositionY", "cardPositionYValue", "cardCompositionResetButton", "cardEditorHint",
@@ -82,15 +107,17 @@
       "onlyUnprofiled", "folderResults", "pickerEmpty", "pickerCount", "pickerConfirm",
       "harvestView", "navQueueCount", "harvestQuery", "harvestArtistPreset", "harvestLimit",
       "harvestMinScore", "harvestRating", "harvestExclude", "harvestFolder",
-      "harvestSearchButton", "harvestSettingsToggle", "harvestSettings",
+      "harvestSearchButton", "harvestSettings",
       "harvestConcurrency", "harvestDelay", "harvestStatus", "harvestCandidates",
       "harvestCandidateMeta", "harvestToggleAll", "harvestDownloadButton", "soundButton", "searchMirror", "searchGlow", "searchClear", "harvestGrid", "harvestSentinel", "harvestDiagnoseButton", "harvestDiagnosis",
       "harvestDiagnosisList", "harvestDiagnosisSummary", "harvestDiagnosisClose", "harvestZoom", "harvestQuality", "harvestFitToggle", "harvestLayoutToggle",
-      "harvestLightbox", "lightboxImage", "lightboxTitle", "lightboxDetail",
-      "lightboxPick", "lightboxSave", "lightboxOpen", "lightboxClose", "lightboxDismiss", "lightboxPrev", "lightboxNext",
+      "harvestLightbox", "lightboxImage", "lightboxTitle", "lightboxDetail", "lightboxPosition", "harvestDetailSidebar",
+      "lightboxPick", "lightboxSave", "lightboxOpen", "lightboxSource", "lightboxDismiss", "lightboxPrev", "lightboxNext",
       "harvestQueueSection", "harvestQueueMeta", "harvestRetryButton", "harvestClearButton",
-      "harvestCancelButton", "harvestQueueList", "harvestEmpty"
+      "harvestCancelButton", "harvestQueueList", "harvestEmpty",
+      "updateDetailLayer", "closeUpdateDetailButton", "updateDetailTitle", "updateDetailBody"
     ]) dom[id] = document.getElementById(id);
+    dom.content = document.querySelector(".content");
   }
 
   async function applyTheme(theme) {
@@ -128,6 +155,10 @@
     return profiles().flatMap((profile) =>
       profile.updates.map((update) => ({ profile, update }))
     ).sort((a, b) => String(b.update.indexedAt).localeCompare(String(a.update.indexedAt)));
+  }
+
+  function pendingSuggestionCount() {
+    return state.auditResults.reduce((sum, result) => sum + (result.suggestions || []).length, 0);
   }
 
   function avatarSource(profile) {
@@ -288,6 +319,8 @@
         </div>
         <div class="artist-card__sources"><div class="artist-card__sources-inner">${sourceChips(profile)}</div></div>
         <div class="artist-card__meta">
+          <button class="artist-card__settings" type="button" data-edit-profile-id="${id}"
+            ${previewMode ? 'tabindex="-1"' : ""}>设置</button>
           <span class="artist-card__count" data-count-for="${id}">${
             countCache.has(profile.id) ? core.formatItemCount(countCache.get(profile.id)) : ""
           }</span>
@@ -302,11 +335,6 @@
               ${previewMode ? 'tabindex="-1"' : ""} title="检查 Danbooru 新收录"
               aria-label="检查 ${core.escapeHtml(name)} 的新收录">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66M20 5v6h-6"/></svg>
-            </button>
-            <button class="artist-card__act" type="button" data-edit-profile-id="${id}"
-              ${previewMode ? 'tabindex="-1"' : ""} title="编辑档案与卡片"
-              aria-label="设置 ${core.escapeHtml(name)} 的档案与卡片">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1V21h-4v-.08a1.7 1.7 0 0 0-1.08-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1-.4H3v-4h.08a1.7 1.7 0 0 0 1.56-1.08 1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1V3h4v.08a1.7 1.7 0 0 0 1.08 1.56 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.12.38.33.72.6 1 .28.28.63.48 1 .6h.08v4H21c-.38.12-.72.33-1 .6-.28.28-.48.63-.6 1z"/></svg>
             </button>
             </div>
         </div>
@@ -346,7 +374,6 @@
     dom.libraryColumnCount.value = String(prefs.columns);
     dom.libraryCardWidth.value = String(Math.round(prefs.width));
     dom.libraryCardWidthValue.value = `${Math.round(prefs.width)} px`;
-    dom.displaySettingsPanel.classList.toggle("is-fixed", prefs.columns > 0);
     dom.libraryCardWidth.disabled = prefs.columns > 0;
     dom.artistGrid.style.gridTemplateColumns = prefs.columns
       ? `repeat(${prefs.columns}, minmax(0, 1fr))`
@@ -356,11 +383,6 @@
     } catch (_) {
       // 显示设置写入失败不影响 Library 的主要功能。
     }
-  }
-
-  function setDisplaySettingsOpen(open) {
-    dom.displaySettingsPanel.hidden = !open;
-    dom.displaySettingsButton.setAttribute("aria-expanded", String(open));
   }
 
   const tallyState = new Map();
@@ -432,7 +454,7 @@
 
     dom.profileCount.textContent = items.length;
     dom.navArtistCount.textContent = items.length;
-    dom.navUnreadCount.textContent = unread;
+    dom.navUnreadCount.textContent = unread + pendingSuggestionCount();
     dom.filterAllCount.textContent = items.length;
     dom.filterXCount.textContent = xCount;
     dom.filterDanbooruCount.textContent = danbooruCount;
@@ -561,8 +583,35 @@
     renderUpdates();
   }
 
-  // 新收录的主角是那张画。收起时整张卡就是作品本身，展开后才铺开标签与操作。
-  // 此前是 88px 缩略图配一排等权重文字按钮 —— 既看不清画，也分不出该先做什么。
+  function toggleUpdateGroup(profileId) {
+    state.expandedUpdateGroupId = state.expandedUpdateGroupId === profileId ? "" : profileId;
+    renderUpdates();
+  }
+
+  function updateAspectRatio(update) {
+    const width = Number(update && update.width);
+    const height = Number(update && update.height);
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) return "3 / 4";
+    return `${width} / ${height}`;
+  }
+
+  function updateMarqueeMarkup(profile, updates) {
+    const previews = updates.filter((update) => update.previewUrl).slice(0, 6);
+    if (!previews.length) return "";
+    // 复制一轮是为了让队列无缝回到起点；视觉只用于“谁更新了”的扫读，
+    // 具体构图仍应在展开后的完整瀑布流里判断。
+    const loop = previews.concat(previews);
+    const profileId = core.escapeHtml(profile.id);
+    return `<button class="update-group__marquee" type="button" data-toggle-update-group="${profileId}"
+      aria-label="展开 ${core.escapeHtml(profile.displayName || "创作者")} 的 ${updates.length} 条新收录">
+      <span class="update-group__marquee-track">${loop.map((update) =>
+        `<span class="update-group__marquee-item"><img alt="" loading="lazy" referrerpolicy="no-referrer"
+          src="${core.escapeHtml(update.previewUrl)}" data-preview-src="${core.escapeHtml(update.previewUrl)}"></span>`
+      ).join("")}</span>
+    </button>`;
+  }
+
+  // 作品卡只在用户主动进入某位创作者后出现；默认收件箱先回答“谁有事需要处理”。
   function updateCardMarkup(profile, update) {
     const saved = Boolean(update.savedToEagle);
     const id = core.escapeHtml(update.id);
@@ -570,8 +619,8 @@
     const tags = [...(update.characterTags || []), ...(update.workTags || [])].slice(0, 6);
     return `
       <article class="update-card${update.seen ? "" : " is-unread"}${saved ? " is-saved" : ""}"
-        data-update-id="${id}">
-        <button class="update-card__tile" type="button" data-toggle-update="${id}"
+        data-update-id="${id}" style="--update-ratio: ${updateAspectRatio(update)}">
+        <button class="update-card__tile" type="button" data-toggle-update="${id}" data-profile-id="${pid}"
           aria-expanded="false" aria-label="展开 #${core.escapeHtml(update.externalId)} 的详情">
           <span class="update-card__image">
             ${update.previewUrl
@@ -629,47 +678,318 @@
       dom.updateGrid.innerHTML = Array.from(groups.values()).map(({ profile, updates }) => {
         const unread = updates.filter((update) => !update.seen).length;
         const unsaved = updates.filter((update) => !update.savedToEagle).length;
+        const isExpanded = state.expandedUpdateGroupId === profile.id;
+        const newest = updates[0];
+        const marquee = updateMarqueeMarkup(profile, updates);
+        const profileId = core.escapeHtml(profile.id);
         return `
-          <section class="update-group">
+          <section class="update-group${isExpanded ? " is-expanded" : ""}">
             <header class="update-group__header">
-              ${avatarMarkup(profile, "avatar--small")}
-              <div class="update-group__identity">
-                <strong>${core.escapeHtml(profile.displayName || "未命名创作者")}</strong>
-                <span>${updates.length} 条线索${unread ? ` · ${unread} 条未读` : ""}${unsaved ? ` · ${unsaved} 条未保存` : ""}</span>
+              <button class="update-group__summary" type="button" data-toggle-update-group="${profileId}" aria-expanded="${isExpanded}">
+                ${avatarMarkup(profile, "avatar--small")}
+                <span class="update-group__identity">
+                  <strong>${core.escapeHtml(profile.displayName || "未命名创作者")}</strong>
+                  <span>${updates.length} 条新收录${unread ? ` · ${unread} 条未读` : ""}</span>
+                </span>
+                <span class="update-group__latest">最新 ${core.escapeHtml(core.formatDate(newest.indexedAt))}</span>
+                <span class="update-group__disclosure" aria-hidden="true">${isExpanded ? "收起" : "查看"}</span>
+              </button>
+              ${isExpanded ? "" : marquee}
+              <div class="update-group__actions">
+                ${unsaved ? `<button class="button button--secondary button--compact" type="button" data-save-update-group="${profileId}">保存 ${unsaved} 项</button>` : "<span class=\"update-group__saved\">已全部入库</span>"}
+                <button class="text-button" type="button" data-profile-id="${profileId}" data-edit-profile>档案</button>
               </div>
-              <button class="text-button" type="button" data-profile-id="${core.escapeHtml(profile.id)}" data-edit-profile>查看档案</button>
             </header>
-            <div class="update-group__grid">
-              ${updates.map((update) => updateCardMarkup(profile, update)).join("")}
-            </div>
+            ${isExpanded ? `<div class="update-group__content">
+              <div class="update-group__content-head"><span>点击作品查看标签、来源与单项操作</span><span>${unsaved ? `${unsaved} 项未入库` : "本组已入库"}</span></div>
+              <div class="update-group__grid">${updates.map((update) => updateCardMarkup(profile, update)).join("")}</div>
+            </div>` : ""}
           </section>`;
       }).join("");
     }
     dom.emptyUpdates.hidden = entries.length > 0;
     dom.markAllReadButton.disabled = !entries.some(({ update }) => !update.seen);
+    const unsaved = entries.filter(({ update }) => !update.savedToEagle).length;
+    dom.saveAllUpdatesButton.disabled = !unsaved;
+    dom.saveAllUpdatesButton.textContent = unsaved ? `保存全部未入库（${unsaved}）` : "保存全部未入库";
+    renderBackgroundUpdates();
     renderStats();
   }
 
-  // 手风琴：同时只开一张。收件箱里的卡片是并列的线索，
-  // 允许多张同时展开会让页面在滚动中不断变高，读起来很晕。
-  function toggleUpdateCard(card) {
-    if (!card) return;
-    const opening = !card.classList.contains("is-open");
-    dom.updateGrid.querySelectorAll(".update-card.is-open").forEach((node) => {
-      if (node === card) return;
-      node.classList.remove("is-open");
-      node.querySelector("[data-toggle-update]").setAttribute("aria-expanded", "false");
+  function formatBackgroundTime(value) {
+    if (!value) return "尚未安排";
+    return new Intl.DateTimeFormat("zh-CN", {
+      month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false
+    }).format(new Date(value));
+  }
+
+  function backgroundSettings() {
+    return storeApi.getBackgroundUpdates(state.store, state.library && state.library.path);
+  }
+
+  function renderBackgroundUpdates() {
+    if (!state.store || !state.library) return;
+    const settings = backgroundSettings();
+    const card = dom.backgroundUpdateDot.closest(".background-service");
+    card.classList.toggle("is-enabled", settings.enabled);
+    card.classList.toggle("is-running", Boolean(state.backgroundRun));
+    dom.backgroundUpdateEnabled.checked = settings.enabled;
+    dom.backgroundUpdateInterval.value = String(settings.intervalHours);
+    dom.backgroundUpdateInterval.disabled = !settings.enabled || Boolean(state.backgroundRun);
+    dom.backgroundUpdateRunNow.disabled = Boolean(state.backgroundRun);
+    dom.backgroundUpdateRunNow.textContent = state.backgroundRun ? "正在检查…" : "立即检查";
+    if (state.backgroundRun) {
+      dom.backgroundUpdateState.textContent = "正在逐个检查已绑定来源；完成后只发送一条汇总提醒。";
+      dom.backgroundUpdateSummary.textContent = "正在检查已绑定来源…";
+      return;
+    }
+    const result = settings.lastResult;
+    const last = settings.lastRunAt
+      ? `上次 ${formatBackgroundTime(settings.lastRunAt)}：检查 ${result.checked} 位，新增 ${result.newCount} 条${result.failed ? `，失败 ${result.failed} 位` : ""}。`
+      : "尚未执行过后台检查。";
+    dom.backgroundUpdateState.textContent = settings.enabled
+      ? `${last} 下次 ${formatBackgroundTime(automation.dueAt(settings))}。`
+      : `${last} 当前已关闭，不会发起网络请求。`;
+    dom.backgroundUpdateSummary.textContent = settings.enabled
+      ? `已启用 · ${last}`
+      : "未启用，不会发起网络请求。";
+  }
+
+  function auditSuggestionMarkup(result, suggestion) {
+    const action = suggestion.kind === "danbooru" ? "验证"
+      : suggestion.kind === "avatar" ? "使用"
+      : "应用";
+    return `
+      <div class="audit-suggestion">
+        <div class="audit-suggestion__copy">
+          <strong>${core.escapeHtml(suggestion.label)}</strong>
+          <span>${core.escapeHtml(suggestion.evidence)}</span>
+        </div>
+        <div class="audit-suggestion__actions">
+          <button class="button button--secondary button--compact" type="button"
+            data-audit-profile="${core.escapeHtml(result.profileId)}"
+            data-audit-suggestion="${core.escapeHtml(suggestion.id)}">${action}</button>
+          <button class="text-button text-button--muted" type="button"
+            data-ignore-audit-profile="${core.escapeHtml(result.profileId)}"
+            data-ignore-audit-suggestion="${core.escapeHtml(suggestion.id)}">忽略</button>
+        </div>
+      </div>`;
+  }
+
+  function auditResultMarkup(result) {
+    const profile = profiles().find((entry) => entry.id === result.profileId);
+    if (!profile) return "";
+    const tags = result.topTags.map((entry) =>
+      `<span>${core.escapeHtml(entry.tag)} · ${Math.round(entry.confidence * 100)}%</span>`).join("");
+    const body = result.suggestions.length || result.gaps.length
+      ? `${result.suggestions.map((entry) => auditSuggestionMarkup(result, entry)).join("")}
+         ${result.gaps.map((gap) => `<div class="audit-gap">${core.escapeHtml(gap.label)}</div>`).join("")}`
+      : `<div class="audit-card__complete">现有客观资料没有发现明显缺口</div>`;
+    return `
+      <article class="audit-card" data-audit-result="${core.escapeHtml(result.profileId)}">
+        <div class="audit-card__identity">
+          <div class="audit-card__head">
+            ${avatarMarkup(profile)}
+            <div><strong>${core.escapeHtml(profile.displayName || "未命名创作者")}</strong>
+              <span>扫描 ${result.scannedItems} 张 · ${result.parsedItems} 张文件名可解析</span></div>
+          </div>
+          ${tags ? `<div class="audit-card__tags">${tags}</div>` : ""}
+        </div>
+        <div class="audit-card__body">${body}</div>
+      </article>`;
+  }
+
+  function renderAudit() {
+    const results = state.auditResults;
+    const summary = auditor.summarize(results);
+    const unread = profiles().reduce((sum, profile) => sum + unreadUpdates(profile), 0);
+    dom.navUnreadCount.textContent = unread + summary.suggestions;
+    dom.auditGrid.innerHTML = results.map(auditResultMarkup).join("");
+    dom.auditEmpty.hidden = state.auditRunning || results.length > 0;
+    dom.auditSummary.hidden = !results.length;
+    dom.auditSummary.innerHTML = results.length
+      ? `<span><b>${summary.profiles}</b> 位已扫描</span><span><b>${summary.scannedItems}</b> 张素材取样</span><span><b>${summary.suggestions}</b> 条可确认建议</span><span><b>${summary.gaps}</b> 项仍缺证据</span>`
+      : "";
+    dom.auditRunButton.disabled = state.auditRunning;
+    dom.auditRunButton.textContent = state.auditRunning ? "正在检查…" : "检查档案";
+  }
+
+  function findUpdate(profileId, updateId) {
+    const profile = profiles().find((entry) => entry.id === profileId);
+    const update = profile && profile.updates.find((entry) => entry.id === updateId);
+    return profile && update ? { profile, update } : null;
+  }
+
+  function closeUpdateDetail() {
+    state.activeUpdateDetail = null;
+    state.detailError = "";
+    dom.updateDetailLayer.hidden = true;
+  }
+
+  function updateDetailKey(profileId, updateId) {
+    return `${profileId}:${updateId}`;
+  }
+
+  function updateRatingLabel(rating) {
+    return ({ g: "普通", s: "敏感", q: "较露骨", e: "成人" })[rating] || rating || "未标注";
+  }
+
+  function updateTagGroup(label, className, tags) {
+    const values = core.unique(tags || []);
+    if (!values.length) return "";
+    return `
+      <section class="update-detail__tag-group update-detail__tag-group--${className}">
+        <h3>${core.escapeHtml(label)} <span>${values.length}</span></h3>
+        <div class="update-detail__tags">${values.map((tag) => `<span>${core.escapeHtml(tag)}</span>`).join("")}</div>
+      </section>`;
+  }
+
+  function updateCommentaryMarkup(commentaryInput) {
+    const commentary = core.normalizeArtistCommentary(commentaryInput);
+    const original = [commentary.originalTitle, commentary.originalDescription].filter(Boolean);
+    const translated = [commentary.translatedTitle, commentary.translatedDescription].filter(Boolean);
+    if (!original.length && !translated.length) {
+      return `<section class="update-detail__commentary is-empty"><h3>作者原文</h3><p>这张作品没有附带作者原文。</p></section>`;
+    }
+    return `
+      <section class="update-detail__commentary">
+        <h3>作者原文</h3>
+        ${commentary.originalTitle ? `<strong>${core.escapeHtml(commentary.originalTitle)}</strong>` : ""}
+        ${commentary.originalDescription ? `<p>${core.escapeHtml(commentary.originalDescription)}</p>` : ""}
+        ${translated.length ? `
+          <details>
+            <summary>查看 Danbooru 翻译</summary>
+            ${commentary.translatedTitle ? `<strong>${core.escapeHtml(commentary.translatedTitle)}</strong>` : ""}
+            ${commentary.translatedDescription ? `<p>${core.escapeHtml(commentary.translatedDescription)}</p>` : ""}
+          </details>` : ""}
+      </section>`;
+  }
+
+  async function loadCompleteUpdate(updateInput) {
+    const update = core.normalizeUpdate(updateInput);
+    if (update.detailsLoaded) return update;
+    // 新版时间线已经带齐原图、分类标签与文件信息，只需补一次作者原文；
+    // 旧档案缺少这些字段时，再读取完整 post，避免无意义地重复拉取大对象。
+    const hasFullPost = Boolean(update.imageUrl && update.largeImageUrl && update.fileExt);
+    const fetched = hasFullPost
+      ? { commentary: await connectors.fetchArtistCommentary(update.externalId), detailsLoaded: true }
+      : await connectors.fetchPostDetails(update.externalId);
+    return core.normalizeUpdate({
+      ...update,
+      ...fetched,
+      seen: update.seen,
+      savedToEagle: update.savedToEagle,
+      discoveredAt: update.discoveredAt
     });
-    card.classList.toggle("is-open", opening);
-    card.querySelector("[data-toggle-update]").setAttribute("aria-expanded", String(opening));
+  }
+
+  function persistCompleteUpdate(profileId, complete) {
+    const profile = storedProfile(profileId);
+    if (!profile) return null;
+    profile.updates = profile.updates.map((entry) => entry.id === complete.id ? complete : entry);
+    storeApi.setProfile(state.store, state.library, profile);
+    persistStore("完整作品资料保存失败");
+    syncOpenDraftRuntime(profileId);
+    return complete;
+  }
+
+  function renderUpdateDetail() {
+    const current = state.activeUpdateDetail && findUpdate(
+      state.activeUpdateDetail.profileId, state.activeUpdateDetail.updateId
+    );
+    if (!current) return closeUpdateDetail();
+    const { profile, update } = current;
+    const saved = Boolean(update.savedToEagle);
+    const imageUrl = update.imageUrl || update.largeImageUrl || update.previewUrl;
+    const loading = state.detailLoadingId === updateDetailKey(profile.id, update.id);
+    const dimensions = update.width && update.height ? `${update.width} × ${update.height}` : "尺寸未知";
+    const fileInfo = [String(update.fileExt || "").toUpperCase(), harvest.formatBytes(update.fileSize)].filter(Boolean).join(" · ");
+    const pid = core.escapeHtml(profile.id);
+    const id = core.escapeHtml(update.id);
+    dom.updateDetailTitle.textContent = `${profile.displayName || "未命名创作者"} · #${update.externalId}`;
+    dom.updateDetailBody.innerHTML = `
+      <div class="update-detail__media">
+        <div class="update-detail__image">${imageUrl
+          ? `<img alt="${core.escapeHtml(profile.displayName || "作品原图")}" src="${core.escapeHtml(imageUrl)}" data-preview-src="${core.escapeHtml(imageUrl)}">`
+          : "<span>没有可用图片</span>"}</div>
+        <div class="update-detail__image-meta"><span>${core.escapeHtml(dimensions)}</span><span>${core.escapeHtml(fileInfo || "文件信息未知")}</span></div>
+      </div>
+      <aside class="update-detail__sidebar">
+        <div class="update-detail__meta">
+          <strong>${core.escapeHtml(profile.displayName || "未命名创作者")}</strong>
+          <span>#${core.escapeHtml(update.externalId)} · ${core.escapeHtml(core.formatDate(update.indexedAt))}</span>
+          <span>评级 ${core.escapeHtml(updateRatingLabel(update.rating))} · score ${core.escapeHtml(update.score)}</span>
+        </div>
+        ${loading ? `<div class="update-detail__loading"><span></span>正在读取完整标签与作者原文…</div>` : ""}
+        ${state.detailError ? `<div class="update-detail__error">${core.escapeHtml(state.detailError)} <button type="button" data-retry-update-detail>重试</button></div>` : ""}
+        ${update.detailsLoaded ? updateCommentaryMarkup(update.commentary) : ""}
+        <div class="update-detail__tag-groups">
+          ${updateTagGroup("画师", "artist", update.artistTags)}
+          ${updateTagGroup("作品", "copyright", update.workTags)}
+          ${updateTagGroup("角色", "character", update.characterTags)}
+          ${updateTagGroup("内容标签", "general", update.generalTags)}
+          ${updateTagGroup("元数据", "meta", update.metaTags)}
+        </div>
+        <div class="update-detail__actions">
+          <button class="button button--primary" type="button" data-save-update="${id}" data-profile-id="${pid}" ${saved || loading ? "disabled" : ""}>${saved ? "已在 Eagle 中" : "保存到 Eagle"}</button>
+          <button class="button button--secondary" type="button" data-open-update="${core.escapeHtml(update.pageUrl)}">Danbooru</button>
+          ${update.sourceUrl ? `<button class="button button--secondary" type="button" data-open-update="${core.escapeHtml(update.sourceUrl)}">原始来源</button>` : ""}
+          <button class="button button--secondary" type="button" data-mark-update="${id}" data-profile-id="${pid}">${update.seen ? "标为未读" : "标为已读"}</button>
+          <button class="button button--secondary" type="button" data-profile-id="${pid}" data-edit-profile>查看档案</button>
+        </div>
+      </aside>`;
+    dom.updateDetailLayer.hidden = false;
+  }
+
+  async function hydrateUpdateDetail(profileId, updateId) {
+    const current = findUpdate(profileId, updateId);
+    if (!current || current.update.detailsLoaded) return;
+    const key = updateDetailKey(profileId, updateId);
+    if (state.detailLoadingId === key) return;
+    state.detailLoadingId = key;
+    state.detailError = "";
+    renderUpdateDetail();
+    try {
+      const complete = await loadCompleteUpdate(current.update);
+      persistCompleteUpdate(profileId, complete);
+    } catch (error) {
+      state.detailError = error.message || "完整资料读取失败，请稍后重试。";
+    } finally {
+      if (state.detailLoadingId === key) state.detailLoadingId = "";
+      const active = state.activeUpdateDetail;
+      if (active && active.profileId === profileId && active.updateId === updateId) renderUpdateDetail();
+    }
+  }
+
+  async function openUpdateDetail(profileId, updateId) {
+    state.activeUpdateDetail = { profileId, updateId };
+    state.detailError = "";
+    renderUpdateDetail();
+    await hydrateUpdateDetail(profileId, updateId);
   }
 
   function renderAll() {
     renderLibrary();
     renderUpdates();
+    renderAudit();
+    renderSettings();
+  }
+
+  function renderSettings() {
+    if (!state.library) return;
+    dom.settingsLibraryName.textContent = state.library.name || "当前资源库";
+    const prefs = harvestPrefs();
+    dom.harvestConcurrency.value = String(prefs.concurrency);
+    dom.harvestDelay.value = String(prefs.delayMs);
+    renderBackgroundUpdates();
+    paintSoundButton();
   }
 
   async function loadContext() {
+    const generation = state.contextGeneration + 1;
+    state.contextGeneration = generation;
+    window.clearTimeout(state.backgroundTimer);
+    state.backgroundTimer = 0;
     state.library = await eagle.library.info();
     const loaded = storeApi.loadWithStatus(eagle, window.localStorage, state.library);
     state.store = loaded.store;
@@ -677,6 +997,9 @@
     const folderTree = await eagle.folder.getAll();
     state.folders = core.flattenFolders(folderTree);
     state.folderDepths = core.folderDepths(folderTree);
+    state.auditResults = [];
+    state.profileCheck = null;
+    state.profileCheckRun = null;
     dom.libraryName.textContent = state.library.name || "当前资源库";
     // 这里不再顺手写盘。加载本身不产生新数据，
     // 每次 onPluginShow 都覆盖一次档案文件只会平白增加损坏机会。
@@ -684,6 +1007,7 @@
     if (loaded.corrupt) {
       showToast("档案文件无法解析，已停止读取以免覆盖。请检查资源库内的 .eagle-artist-library 目录。", true);
     }
+    scheduleBackgroundUpdates(generation);
     await autoFocusArtist();
   }
 
@@ -729,15 +1053,25 @@
   }
 
   function setView(view) {
-    state.view = view;
-    dom.libraryView.hidden = view !== "library";
-    dom.updatesView.hidden = view !== "updates";
-    dom.harvestView.hidden = view !== "harvest";
+    const nextView = view === "audit" ? "updates" : view;
+    if (!["library", "updates", "harvest", "settings"].includes(nextView)) return;
+    // 详情从属于待处理页；切页后不能留下一个脱离上下文的浮层。
+    if (state.view !== nextView) closeUpdateDetail();
+    if (dom.content) state.viewScroll[state.view] = dom.content.scrollTop;
+    state.view = nextView;
+    dom.libraryView.hidden = nextView !== "library";
+    dom.updatesView.hidden = nextView !== "updates";
+    dom.harvestView.hidden = nextView !== "harvest";
+    dom.settingsView.hidden = nextView !== "settings";
     document.querySelectorAll("[data-view]").forEach((button) => {
-      button.classList.toggle("is-active", button.dataset.view === view);
+      button.classList.toggle("is-active", button.dataset.view === nextView);
     });
-    if (view === "updates") renderUpdates();
-    if (view === "harvest") {
+    document.body.dataset.activeView = nextView;
+    if (nextView === "updates") {
+      renderUpdates();
+      renderAudit();
+    }
+    if (nextView === "harvest") {
       renderHarvestPresets();
       renderHarvestFolders();
       const prefs = harvestPrefs();
@@ -745,6 +1079,11 @@
       dom.harvestDelay.value = String(prefs.delayMs);
       renderHarvestCandidates();
       renderHarvestQueue();
+    }
+    if (nextView === "settings") renderSettings();
+    if (dom.content) {
+      const targetScroll = state.viewScroll[nextView] || 0;
+      requestAnimationFrame(() => { dom.content.scrollTop = targetScroll; });
     }
   }
 
@@ -767,7 +1106,10 @@
     state.draft = cloneProfile(state.activeProfile);
     state.themeDraft = cloneCardTheme(storeApi.getCardTheme(state.store, state.library.path));
     state.cardEditorMode = "background";
+    state.cardEditorOpen = false;
     state.gradientStopIndex = 0;
+    state.profileCheck = null;
+    state.profileCheckRun = null;
     renderLibrary();
     state.activeFolder = await resolveFolder(state.draft.primaryFolderId);
     state.danbooruCandidates = [];
@@ -891,13 +1233,13 @@
   async function recoverPreviewImage(image) {
     const source = image.dataset.previewSrc;
     if (!source || image.dataset.previewRecovered === "1") {
-      image.closest(".harvest-card__thumb, .artist-card__preview, .update-card__image")?.classList.add("is-broken");
+      image.closest(".harvest-card__thumb, .harvest-detail__image, .artist-card__preview, .update-card__image, .update-detail__image")?.classList.add("is-broken");
       return;
     }
     image.dataset.previewRecovered = "1";
     const dataUrl = await fetchImageAsDataUrl(source);
     if (dataUrl) image.src = dataUrl;
-    else image.closest(".harvest-card__thumb, .lightbox__stage, .update-card__image")?.classList.add("is-broken");
+    else image.closest(".harvest-card__thumb, .harvest-detail__image, .update-card__image, .update-detail__image")?.classList.add("is-broken");
   }
 
   function harvestPrefs() {
@@ -1263,36 +1605,19 @@
 
   // ---- 候选大图 ----
 
-  // 从被点击的缩略图位置放大展开。凭空出现会切断空间关系，
-  // 让人一时认不出这是刚才点的那张；把 transform-origin 落在触发元素上就够了，
-  // 不必做完整 FLIP —— 大图尺寸要等加载完才知道，硬算反而会抖。
-  function openLightbox(id, trigger) {
+  function openLightbox(id) {
     const index = state.harvestCandidates.findIndex((entry) => entry.id === id);
     if (index < 0) return;
     state.lightboxIndex = index;
+    state.harvestDetailError = "";
     paintLightbox();
-
-    const rect = trigger ? trigger.getBoundingClientRect() : null;
-    const body = dom.harvestLightbox.querySelector(".lightbox__body");
-    if (rect && rect.width) {
-      body.style.setProperty("--lb-origin-x", `${rect.left + rect.width / 2}px`);
-      body.style.setProperty("--lb-origin-y", `${rect.top + rect.height / 2}px`);
-    } else {
-      body.style.setProperty("--lb-origin-x", "50%");
-      body.style.setProperty("--lb-origin-y", "50%");
-    }
-
     dom.harvestLightbox.hidden = false;
-    // 先落到起始态，下一帧再摘掉 —— 同帧内改两次 class 不会产生过渡。
-    dom.harvestLightbox.classList.add("is-entering");
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => dom.harvestLightbox.classList.remove("is-entering"));
-    });
+    hydrateHarvestDetail(id);
   }
 
   function closeLightbox() {
     dom.harvestLightbox.hidden = true;
-    dom.harvestLightbox.classList.remove("is-entering");
+    state.harvestDetailError = "";
     // 清掉 src，免得关闭后大图还在后台占带宽
     dom.lightboxImage.removeAttribute("src");
   }
@@ -1301,7 +1626,38 @@
     const count = state.harvestCandidates.length;
     if (!count) return;
     state.lightboxIndex = (state.lightboxIndex + step + count) % count;
+    state.harvestDetailError = "";
     paintLightbox();
+    hydrateHarvestDetail(state.harvestCandidates[state.lightboxIndex].id);
+  }
+
+  async function hydrateHarvestDetail(id) {
+    const entry = state.harvestCandidates.find((candidate) => candidate.id === id);
+    if (!entry || entry.detailsLoaded || state.harvestDetailLoadingId === id) return;
+    state.harvestDetailLoadingId = id;
+    state.harvestDetailError = "";
+    paintLightbox();
+    try {
+      const commentary = await connectors.fetchArtistCommentary(id);
+      // 请求返回前用户可能翻页、保存，甚至移除了这张候选图。按 id 回填，
+      // 不能沿用请求发出时的数组下标，否则会把详情写到另一张图上。
+      const currentIndex = state.harvestCandidates.findIndex((candidate) => candidate.id === id);
+      if (currentIndex >= 0) {
+        state.harvestCandidates[currentIndex] = harvest.withArtistCommentary(
+          state.harvestCandidates[currentIndex],
+          commentary
+        );
+      }
+    } catch (error) {
+      const current = state.harvestCandidates[state.lightboxIndex];
+      if (current && current.id === id) {
+        state.harvestDetailError = error.message || "作者原文读取失败，请稍后重试。";
+      }
+    } finally {
+      if (state.harvestDetailLoadingId === id) state.harvestDetailLoadingId = "";
+      const current = state.harvestCandidates[state.lightboxIndex];
+      if (current && current.id === id && !dom.harvestLightbox.hidden) paintLightbox();
+    }
   }
 
   function paintLightbox() {
@@ -1309,18 +1665,38 @@
     if (!entry) return closeLightbox();
     // 大图和缩略图走同一套失败自愈：直连拿不到就回落 Node 抓取转 data URL。
     // 少了这一步，插件窗口拦掉远程图片时大图就是一片空白。
-    const source = entry.sampleUrl || entry.previewUrl || "";
+    const source = entry.downloadUrl || entry.sampleUrl || entry.previewUrl || "";
+    dom.lightboxImage.closest(".harvest-detail__image")?.classList.remove("is-broken");
     delete dom.lightboxImage.dataset.previewRecovered;
     dom.lightboxImage.dataset.previewSrc = source;
     dom.lightboxImage.src = source;
-    dom.lightboxTitle.textContent = `#${entry.id}`;
+    const artist = (entry.artistTags && entry.artistTags[0]) || "Danbooru";
+    const loading = state.harvestDetailLoadingId === entry.id;
+    dom.lightboxTitle.textContent = `${artist} · #${entry.id}`;
     dom.lightboxDetail.textContent =
       `${entry.width}×${entry.height} · ${harvest.formatBytes(entry.fileSize) || entry.ext}`
-      + ` · score ${entry.score} · ${entry.rating || "-"}`
-      + ` · ${state.lightboxIndex + 1}/${state.harvestCandidates.length}`;
+      + ` · score ${entry.score} · ${updateRatingLabel(entry.rating)}`;
+    dom.lightboxPosition.textContent = `${state.lightboxIndex + 1} / ${state.harvestCandidates.length}`;
+    dom.harvestDetailSidebar.innerHTML = `
+      <div class="update-detail__meta">
+        <strong>${core.escapeHtml(artist)}</strong>
+        <span>#${core.escapeHtml(entry.id)} · ${core.escapeHtml(core.formatDate(entry.createdAt))}</span>
+        <span>评级 ${core.escapeHtml(updateRatingLabel(entry.rating))} · score ${core.escapeHtml(entry.score)}</span>
+      </div>
+      ${loading ? `<div class="update-detail__loading"><span></span>正在读取作者原文…</div>` : ""}
+      ${state.harvestDetailError ? `<div class="update-detail__error">${core.escapeHtml(state.harvestDetailError)} <button type="button" data-retry-harvest-detail>重试</button></div>` : ""}
+      ${entry.detailsLoaded ? updateCommentaryMarkup(entry.commentary) : ""}
+      <div class="update-detail__tag-groups">
+        ${updateTagGroup("画师", "artist", entry.artistTags)}
+        ${updateTagGroup("作品", "copyright", entry.workTags)}
+        ${updateTagGroup("角色", "character", entry.characterTags)}
+        ${updateTagGroup("内容标签", "general", entry.generalTags)}
+        ${updateTagGroup("元数据", "meta", entry.metaTags)}
+      </div>`;
+    dom.lightboxSource.hidden = !entry.sourceUrl;
     preloadAround(state.lightboxIndex);
     const picked = state.harvestSelected.has(entry.id);
-    // 主按钮是「保存这一张」，勾选只是批量下载的辅助，不跟它抢视觉权重
+    // 主按钮是保存到 Eagle，勾选只是批量下载的辅助，不跟它抢视觉权重。
     dom.lightboxPick.textContent = picked ? "取消选中" : "选中";
     dom.lightboxPick.classList.toggle("is-on", picked);
   }
@@ -1364,7 +1740,11 @@
       concurrency: prefs.concurrency,
       delayMs: prefs.delayMs,
       download: async (candidate) => {
-        const payload = harvest.buildEaglePayload(candidate, state.harvestFolderId);
+        // 候选列表只携带 post 数据；真正保存前补作者原文，确保 Eagle 注释完整。
+        const complete = candidate.detailsLoaded
+          ? candidate
+          : harvest.withArtistCommentary(candidate, await connectors.fetchArtistCommentary(candidate.id));
+        const payload = harvest.buildEaglePayload(complete, state.harvestFolderId);
         await eagle.item.addFromURL(payload.url, {
           name: payload.name,
           website: payload.website,
@@ -1669,6 +2049,14 @@
         : "渐变与背景透明度属于 Library 全局主题，修改会同步到全部卡片。";
   }
 
+  // 外观编辑是低频工作；抽屉先给身份、来源和检查结果，让需要微调卡片的人再主动展开。
+  function setCardEditorOpen(open) {
+    state.cardEditorOpen = Boolean(open);
+    dom.cardStyleEditorContent.hidden = !state.cardEditorOpen;
+    dom.cardStyleToggle.setAttribute("aria-expanded", String(state.cardEditorOpen));
+    dom.cardStyleToggle.textContent = state.cardEditorOpen ? "收起外观" : "编辑外观";
+  }
+
   function renderCardAppearancePreview() {
     if (!state.draft) return;
     const appearance = core.normalizeCardAppearance(state.draft.cardAppearance);
@@ -1707,6 +2095,7 @@
     renderCardAppearancePreview();
     renderGradientEditor();
     setCardEditorMode(state.cardEditorMode);
+    setCardEditorOpen(state.cardEditorOpen);
     const available = state.draft && state.draft.identities.some((identity) =>
       identity.platform !== "danbooru" && identity.profileUrl
     );
@@ -1906,6 +2295,7 @@
     dom.syncDescription.checked = draft.syncDescription;
     dom.deleteButton.hidden = !storeApi.getProfile(state.store, state.library.path, draft.id);
     renderCardAppearanceEditor();
+    renderProfileCheck();
     renderAliases();
     renderLinks();
     renderXConnection();
@@ -2004,6 +2394,20 @@
     return true;
   }
 
+  function storedProfile(profileId) {
+    return profiles().find((entry) => entry.id === profileId) || null;
+  }
+
+  // 后台检查、收件箱保存和抽屉编辑会并行发生。已打开的抽屉不重绘表单，
+  // 只合入运行态，避免打断用户正在输入的文字，同时保证之后保存不会回滚它。
+  function syncOpenDraftRuntime(profileId) {
+    if (!state.draft || state.draft.id !== profileId) return;
+    const latest = storedProfile(profileId);
+    if (!latest) return;
+    state.activeProfile = core.createProfile(latest);
+    state.draft = core.mergeProfileRuntime(state.draft, latest);
+  }
+
   async function persistDraft(options) {
     const config = options || {};
     const draft = collectDraftFromForm();
@@ -2018,7 +2422,9 @@
       showToast(`${state.invalidIdentityLabels.join("、")} 的链接格式不正确，请检查后再保存。`, true);
       return null;
     }
-    const saved = storeApi.setProfile(state.store, state.library, draft);
+    const latest = storedProfile(draft.id);
+    const merged = latest ? core.mergeProfileRuntime(draft, latest) : draft;
+    const saved = storeApi.setProfile(state.store, state.library, merged);
     storeApi.setCardTheme(state.store, state.library, state.themeDraft);
     if (!persistStore("档案数据保存失败。")) return null;
     if (config.syncDescription !== false && saved.syncDescription && state.activeFolder) {
@@ -2051,6 +2457,8 @@
       state.activeFolder = null;
       state.draft = null;
       state.themeDraft = null;
+      state.profileCheck = null;
+      state.profileCheckRun = null;
       renderLibrary();
     }, 270);
   }
@@ -2208,64 +2616,500 @@
 
   // 卡片上的「检查更新」。抽屉里那份操作的是 state.draft，
   // 这里直接作用于已存档案，两条路径互不干扰。
-  async function checkProfileUpdatesFromCard(profileId) {
-    const profile = profiles().find((entry) => entry.id === profileId);
-    if (!profile) return;
+  async function checkProfileUpdatesForProfile(profileInput, options) {
+    const config = options || {};
+    const profile = core.createProfile(profileInput);
     const identity = core.identityForPlatform(profile, "danbooru");
-    const cardOf = () => dom.artistGrid.querySelector(
-      `.artist-card[data-profile-id="${CSS.escape(profileId)}"]`);
-
-    // 结果必须落在卡片上。toast 在屏幕右下角，跟「刚才点的那张卡」空间上完全脱节，
-    // 跑马灯停下来时根本看不出停在了什么结果上。
-    const flash = (kind) => {
-      const node = cardOf();
-      if (!node) return;
-      node.classList.remove("is-result-new", "is-result-none", "is-result-error");
-      void node.offsetWidth;   // 强制重排，连续两次同类结果也能重新触发动画
-      node.classList.add(`is-result-${kind}`);
-      window.setTimeout(() => node.classList.remove(`is-result-${kind}`), 1500);
+    const result = {
+      profileId: profile.id,
+      status: "unavailable",
+      checked: false,
+      newCount: 0,
+      error: "",
+      identity: identity ? core.normalizeIdentity(identity) : null
     };
-
     if (!identity || !identity.externalId) {
-      flash("error");
-      showToast(`${profile.displayName || "该画师"}还没有绑定 Danbooru，无法检查新收录。`, true);
-      return;
+      result.error = "尚未绑定 Danbooru";
+      return result;
     }
-    cardOf()?.classList.add("is-checking");
     const stamp = (entry, extra) => entry === identity || (identity.id && entry.id === identity.id)
       ? core.normalizeIdentity({ ...entry, lastCheckedAt: Date.now(), ...extra })
       : entry;
     try {
       const raw = await connectors.fetchUpdates(identity, { limit: 24 });
-      // 按上次的水位线判定谁是新的。首次检查只建立基线、不报新收录 ——
-      // 否则会把这位画师最近 24 张全部当成"新的"。
       const incoming = core.applyUpdateBaseline(raw, identity.lastSeenPostId);
       const known = new Set((profile.updates || []).map((entry) => entry.id));
-      const newCount = incoming.filter((entry) => !entry.seen && !known.has(entry.id)).length;
+      result.newCount = incoming.filter((entry) => !entry.seen && !known.has(entry.id)).length;
       const latestId = String(core.highestPostId(raw, identity.lastSeenPostId));
-      storeApi.setProfile(state.store, state.library, core.createProfile({
+      const savedProfile = storeApi.setProfile(state.store, state.library, core.createProfile({
         ...profile,
         updates: core.mergeUpdates(profile.updates, incoming),
-        identities: profile.identities.map((entry) => stamp(entry, { lastSeenPostId: latestId, lastError: "" }))
+        identities: profile.identities.map((entry) => stamp(entry, {
+          lastSeenPostId: latestId,
+          lastError: ""
+        }))
       }));
-      if (!persistStore("更新检查结果保存失败")) return;
-      renderLibrary();
-      // 「有新收录」与「查完了但没有」是两种不同的结局，反馈也必须不同 ——
-      // 都用同一个提示音和同一种闪烁，等于没有告诉用户结果。
-      flash(newCount ? "new" : "none");
-      showToast(newCount
-        ? `${profile.displayName}：发现 ${newCount} 条新收录，已放入更新收件箱。`
-        : `${profile.displayName}：没有新的 Danbooru 收录。`, false, newCount ? "success" : "notice");
+      if (!persistStore(config.failureMessage || "更新检查结果保存失败")) {
+        result.status = "error";
+        result.error = "检查结果未能保存";
+        return result;
+      }
+      syncOpenDraftRuntime(savedProfile.id);
+      result.status = "ok";
+      result.checked = true;
+      result.identity = core.identityForPlatform(profiles().find((entry) => entry.id === profile.id) || profile, "danbooru");
+      return result;
     } catch (error) {
-      storeApi.setProfile(state.store, state.library, core.createProfile({
+      const message = error && error.message ? error.message : "更新检查失败";
+      const savedProfile = storeApi.setProfile(state.store, state.library, core.createProfile({
         ...profile,
-        identities: profile.identities.map((entry) => stamp(entry, { lastError: error.message }))
+        identities: profile.identities.map((entry) => stamp(entry, { lastError: message }))
       }));
-      persistStore("更新检查结果保存失败");
-      flash("error");
-      showToast(error.message || "检查更新失败。", true);
+      persistStore(config.failureMessage || "更新检查结果保存失败");
+      syncOpenDraftRuntime(savedProfile.id);
+      result.status = "error";
+      result.error = message;
+      return result;
+    }
+  }
+
+  async function checkProfileUpdatesFromCard(profileId) {
+    const profile = profiles().find((entry) => entry.id === profileId);
+    if (!profile) return;
+    const cardOf = () => dom.artistGrid.querySelector(
+      `.artist-card[data-profile-id="${CSS.escape(profileId)}"]`);
+
+    cardOf()?.classList.add("is-checking");
+    let result;
+    try {
+      result = await checkProfileUpdatesForProfile(profile, {});
     } finally {
       cardOf()?.classList.remove("is-checking");
+    }
+    if (result.status === "unavailable" || result.status === "error") {
+      cardOf()?.classList.add("is-result-error");
+      window.setTimeout(() => cardOf()?.classList.remove("is-result-error"), 1500);
+      showToast(`${profile.displayName || "这位创作者"}：${result.error || "检查失败"}`, true);
+      return result;
+    }
+    renderLibrary();
+    const kind = result.newCount ? "new" : "none";
+    const node = cardOf();
+    if (node) {
+      node.classList.remove("is-result-new", "is-result-none", "is-result-error");
+      void node.offsetWidth;
+      node.classList.add(`is-result-${kind}`);
+      window.setTimeout(() => node.classList.remove(`is-result-${kind}`), 1500);
+    }
+    showToast(result.newCount
+      ? `${profile.displayName}：发现 ${result.newCount} 条新收录，已放入待处理。`
+      : `${profile.displayName}：没有新的 Danbooru 收录。`, false, result.newCount ? "success" : "notice");
+    return result;
+  }
+
+  function waitBriefly(ms) {
+    return new Promise((resolve) => window.setTimeout(resolve, ms));
+  }
+
+  async function performBackgroundUpdateBatch(options) {
+    const config = options || {};
+    const generation = state.contextGeneration;
+    const list = profiles();
+    const result = { checked: 0, newCount: 0, failed: 0, skipped: 0, reason: config.manual ? "manual" : "scheduled" };
+
+    for (let index = 0; index < list.length; index += 1) {
+      if (generation !== state.contextGeneration) return null;
+      const profile = list[index];
+      const identity = core.identityForPlatform(profile, "danbooru");
+      if (!identity || !identity.externalId) {
+        result.skipped += 1;
+        continue;
+      }
+      result.checked += 1;
+      const stamp = (entry, extra) => entry === identity || (identity.id && entry.id === identity.id)
+        ? core.normalizeIdentity({ ...entry, lastCheckedAt: Date.now(), ...extra })
+        : entry;
+      try {
+        const raw = await connectors.fetchUpdates(identity, { limit: 24 });
+        if (generation !== state.contextGeneration) return null;
+        const incoming = core.applyUpdateBaseline(raw, identity.lastSeenPostId);
+        const known = new Set((profile.updates || []).map((entry) => entry.id));
+        const newCount = incoming.filter((entry) => !entry.seen && !known.has(entry.id)).length;
+        const latestId = String(core.highestPostId(raw, identity.lastSeenPostId));
+        result.newCount += newCount;
+        storeApi.setProfile(state.store, state.library, core.createProfile({
+          ...profile,
+          updates: core.mergeUpdates(profile.updates, incoming),
+          identities: profile.identities.map((entry) => stamp(entry, {
+            lastSeenPostId: latestId,
+            lastError: ""
+          }))
+        }));
+      } catch (error) {
+        result.failed += 1;
+        storeApi.setProfile(state.store, state.library, core.createProfile({
+          ...profile,
+          identities: profile.identities.map((entry) => stamp(entry, {
+            lastError: error && error.message ? error.message : "更新检查失败"
+          }))
+        }));
+      }
+      // 匿名 Danbooru 请求串行并留短间隔，避免一次检查几十位时主动触发限流。
+      if (index < list.length - 1) await waitBriefly(350);
+    }
+
+    if (generation !== state.contextGeneration) return null;
+    const completed = automation.withCompletedRun(backgroundSettings(), result, Date.now());
+    storeApi.setBackgroundUpdates(state.store, state.library, completed);
+    persistStore("后台更新结果保存失败");
+    renderAll();
+
+    if (!config.manual && result.newCount > 0 && eagle.notification && eagle.notification.show) {
+      await eagle.notification.show({
+        title: "画师 Library 有新收录",
+        body: `发现 ${result.newCount} 条新线索，已放入更新收件箱。`,
+        icon: "logo.png",
+        mute: false,
+        duration: 6000
+      });
+    }
+    return result;
+  }
+
+  async function runBackgroundUpdates(options) {
+    if (state.backgroundRun) return state.backgroundRun;
+    const config = options || {};
+    const task = performBackgroundUpdateBatch(config);
+    state.backgroundRun = task;
+    renderBackgroundUpdates();
+    try {
+      const result = await task;
+      if (!result) return null;
+      if (config.manual) {
+        showToast(result.newCount
+          ? `检查 ${result.checked} 位，发现 ${result.newCount} 条新线索。`
+          : `检查 ${result.checked} 位，没有发现新线索${result.failed ? `；${result.failed} 位检查失败` : ""}。`,
+        false, result.newCount ? "success" : "notice");
+      }
+      return result;
+    } finally {
+      if (state.backgroundRun === task) state.backgroundRun = null;
+      renderBackgroundUpdates();
+      scheduleBackgroundUpdates(state.contextGeneration);
+    }
+  }
+
+  function scheduleBackgroundUpdates(generation) {
+    window.clearTimeout(state.backgroundTimer);
+    state.backgroundTimer = 0;
+    if (!state.store || !state.library || generation !== state.contextGeneration) return;
+    const settings = backgroundSettings();
+    renderBackgroundUpdates();
+    if (!settings.enabled || state.backgroundRun) return;
+    const delay = automation.delayUntilDue(settings);
+    if (delay == null) return;
+    state.backgroundTimer = window.setTimeout(() => {
+      if (generation !== state.contextGeneration) return;
+      runBackgroundUpdates({ manual: false });
+    }, Math.max(1000, Math.min(delay, 2147483647)));
+  }
+
+  function setBackgroundUpdatesEnabled(enabled) {
+    const current = backgroundSettings();
+    const next = automation.normalizeSettings({
+      ...current,
+      enabled,
+      nextRunAt: enabled
+        ? (current.lastRunAt ? Date.now() + automation.intervalMs(current) : Date.now() + 5000)
+        : 0
+    });
+    storeApi.setBackgroundUpdates(state.store, state.library, next);
+    if (persistStore("后台更新设置保存失败")) {
+      renderBackgroundUpdates();
+      scheduleBackgroundUpdates(state.contextGeneration);
+    }
+  }
+
+  function setBackgroundUpdatesInterval(hours) {
+    const current = backgroundSettings();
+    const next = automation.withNextRun({ ...current, intervalHours: hours }, Date.now());
+    storeApi.setBackgroundUpdates(state.store, state.library, next);
+    if (persistStore("后台更新设置保存失败")) {
+      renderBackgroundUpdates();
+      scheduleBackgroundUpdates(state.contextGeneration);
+    }
+  }
+
+  function setAuditStatus(message, isError) {
+    dom.auditStatus.textContent = message || "";
+    dom.auditStatus.hidden = !message;
+    dom.auditStatus.classList.toggle("is-error", Boolean(isError));
+  }
+
+  async function readProfileAudit(profileInput) {
+    const profile = core.createProfile(profileInput);
+    const folders = profile.folderIds.map(folderById).filter(Boolean);
+    if (!profile.folderIds.length) {
+      return {
+        result: auditor.auditProfile(profile, folders, []),
+        error: "这位创作者还没有关联 Eagle 文件夹。"
+      };
+    }
+    try {
+      const found = await eagle.item.get({ folders: profile.folderIds, limit: 120 });
+      const items = Array.isArray(found) ? found : [];
+      return { result: auditor.auditProfile(profile, folders, items), error: "" };
+    } catch (error) {
+      return {
+        result: null,
+        error: error && error.message ? error.message : "读取图库失败"
+      };
+    }
+  }
+
+  function renderProfileCheck() {
+    if (!dom.profileCheckSummary || !state.draft) return;
+    const check = state.profileCheck && state.profileCheck.profileId === state.draft.id
+      ? state.profileCheck
+      : null;
+    const running = Boolean(state.profileCheckRun);
+    dom.profileCheckButton.disabled = running;
+    dom.profileCheckButton.textContent = running ? "检查中…" : "检查此创作者";
+    dom.profileCheckRetryButton.hidden = !check || check.status !== "done"
+      || (!check.localError && !(check.external && check.external.status === "error"));
+    dom.profileCheckRetryButton.disabled = running;
+    if (!check) {
+      dom.profileCheckSummary.textContent = "还没有检查过这位创作者。";
+      dom.profileCheckStatus.hidden = true;
+      dom.profileCheckResults.innerHTML = "";
+      return;
+    }
+    if (check.status === "running") {
+      dom.profileCheckSummary.textContent = "正在检查来源与图库证据…";
+      dom.profileCheckStatus.textContent = "不会自动写入档案；图库检查最多抽样 120 张素材。";
+      dom.profileCheckStatus.hidden = false;
+      dom.profileCheckStatus.classList.remove("is-error");
+      dom.profileCheckResults.innerHTML = "";
+      return;
+    }
+    const external = check.external || {};
+    const local = check.local;
+    const externalText = external.status === "ok"
+      ? (external.newCount ? `来源：发现 ${external.newCount} 条新收录，已放入待处理。` : "来源：没有新的收录。")
+      : `来源：${external.error || "未绑定可检查的 Danbooru 来源"}`;
+    const localText = local
+      ? `图库：抽样 ${local.scannedItems} 张，${local.suggestions.length} 条可确认建议，${local.gaps.length} 项缺口。`
+      : `图库：${check.localError || "检查失败"}`;
+    dom.profileCheckSummary.textContent = `${externalText} ${localText}`;
+    const stamp = check.finishedAt ? `完成于 ${core.formatDate(check.finishedAt)}` : "";
+    dom.profileCheckStatus.textContent = stamp;
+    dom.profileCheckStatus.hidden = !stamp;
+    dom.profileCheckStatus.classList.toggle("is-error", Boolean(check.localError || external.status === "error"));
+    if (!local) {
+      dom.profileCheckResults.innerHTML = "";
+      return;
+    }
+    const result = { ...local, profileId: state.draft.id };
+    const body = result.suggestions.length || result.gaps.length
+      ? `${result.suggestions.map((entry) => auditSuggestionMarkup(result, entry)).join("")}
+         ${result.gaps.map((gap) => `<div class="audit-gap">${core.escapeHtml(gap.label)}</div>`).join("")}`
+      : `<div class="profile-check__complete">当前抽样没有发现明显缺口。</div>`;
+    dom.profileCheckResults.innerHTML = body;
+  }
+
+  async function runProfileCheck(profileId) {
+    if (state.profileCheckRun) return state.profileCheckRun;
+    const profile = profiles().find((entry) => entry.id === profileId);
+    if (!profile) return null;
+    const startedAt = Date.now();
+    state.profileCheck = {
+      profileId,
+      status: "running",
+      external: null,
+      local: null,
+      localError: "",
+      startedAt
+    };
+    renderProfileCheck();
+    const task = (async () => {
+      const external = await checkProfileUpdatesForProfile(profile, {});
+      const fresh = profiles().find((entry) => entry.id === profileId) || profile;
+      const local = await readProfileAudit(fresh);
+      state.profileCheck = {
+        profileId,
+        status: "done",
+        external,
+        local: local.result,
+        localError: local.error,
+        startedAt,
+        finishedAt: Date.now()
+      };
+      renderAll();
+      if (state.draft && state.draft.id === profileId) renderProfileCheck();
+      const suggestionCount = local.result ? local.result.suggestions.length : 0;
+      if (external.status === "error" && local.error) {
+        showToast(`${fresh.displayName}：来源与图库检查都失败了。`, true);
+      } else {
+        showToast(`${fresh.displayName}：检查完成${suggestionCount ? `，有 ${suggestionCount} 条档案建议` : "，没有新的档案建议"}。`, false,
+          suggestionCount ? "notice" : "success");
+      }
+      return state.profileCheck;
+    })();
+    state.profileCheckRun = task;
+    renderProfileCheck();
+    try {
+      return await task;
+    } finally {
+      if (state.profileCheckRun === task) state.profileCheckRun = null;
+      renderProfileCheck();
+    }
+  }
+
+  async function runGalleryAudit() {
+    if (state.auditRunning) return;
+    const generation = state.auditGeneration + 1;
+    state.auditGeneration = generation;
+    state.auditRunning = true;
+    state.auditResults = [];
+    renderAudit();
+    const all = profiles();
+    const list = dom.auditScope.value === "all"
+      ? all
+      : all.filter((profile) => core.matchProfile(profile, dom.searchInput.value)).filter(profileMatchesFilter);
+    if (!list.length) {
+      state.auditRunning = false;
+      setAuditStatus("当前筛选没有可检查的创作者。", true);
+      renderAudit();
+      return;
+    }
+    try {
+      for (let index = 0; index < list.length; index += 1) {
+        if (generation !== state.auditGeneration) return;
+        const profile = list[index];
+        setAuditStatus(`正在扫描 ${index + 1} / ${list.length}：${profile.displayName || "未命名创作者"}…`);
+        const local = await readProfileAudit(profile);
+        const result = local.result || auditor.auditProfile(profile, [], []);
+        if (local.error) {
+          result.readError = local.error;
+          result.gaps = [...result.gaps, { kind: "read-error", label: `图库读取失败：${local.error}` }];
+        }
+        state.auditResults.push(result);
+        if ((index + 1) % 4 === 0 || index === list.length - 1) renderAudit();
+      }
+      const summary = auditor.summarize(state.auditResults);
+      setAuditStatus(`扫描完成：${summary.actionableProfiles} 位创作者有可确认建议；没有任何内容被自动写回。`);
+    } catch (error) {
+      setAuditStatus(error.message || "图库扫描失败。", true);
+    } finally {
+      if (generation === state.auditGeneration) {
+        state.auditRunning = false;
+        renderAudit();
+      }
+    }
+  }
+
+  function auditResultForProfile(profileId) {
+    if (state.profileCheck && state.profileCheck.profileId === profileId && state.profileCheck.local) {
+      return state.profileCheck.local;
+    }
+    return state.auditResults.find((entry) => entry.profileId === profileId) || null;
+  }
+
+  function removeAuditSuggestion(profileId, suggestionId, kind) {
+    const results = [];
+    const globalResult = state.auditResults.find((entry) => entry.profileId === profileId);
+    if (globalResult) results.push(globalResult);
+    if (state.profileCheck && state.profileCheck.profileId === profileId && state.profileCheck.local) {
+      results.push(state.profileCheck.local);
+    }
+    for (const result of results) {
+      result.suggestions = result.suggestions.filter((entry) => entry.id !== suggestionId);
+      if (kind === "identity") result.gaps = result.gaps.filter((entry) => entry.kind !== "identity");
+      if (kind === "avatar") result.gaps = result.gaps.filter((entry) => entry.kind !== "avatar");
+    }
+  }
+
+  async function ignoreAuditSuggestion(profileId, suggestionId) {
+    const profile = profiles().find((entry) => entry.id === profileId);
+    const result = auditResultForProfile(profileId);
+    const suggestion = result && result.suggestions.find((entry) => entry.id === suggestionId);
+    if (!profile || !suggestion) return;
+    const inOpenDraft = Boolean(state.draft && state.draft.id === profileId);
+    if (inOpenDraft) {
+      state.draft.ignoredSuggestions = core.normalizeSuggestionKeys([
+        ...state.draft.ignoredSuggestions,
+        core.suggestionKey(suggestion)
+      ]);
+      setDirty(true);
+    } else {
+      const next = core.createProfile({
+        ...profile,
+        ignoredSuggestions: [...profile.ignoredSuggestions, core.suggestionKey(suggestion)]
+      });
+      storeApi.setProfile(state.store, state.library, next);
+      if (!persistStore("忽略建议保存失败")) return;
+    }
+    removeAuditSuggestion(profileId, suggestionId, suggestion.kind);
+    renderLibrary();
+    renderAudit();
+    if (state.draft && state.draft.id === profileId) renderProfileCheck();
+    showToast(inOpenDraft
+      ? "已加入未保存修改；保存档案后不会再次提示。"
+      : "已忽略这条建议；以后重新检查时不会再次提示。", false, "notice");
+  }
+
+  async function applyAuditSuggestion(profileId, suggestionId, trigger) {
+    const result = auditResultForProfile(profileId);
+    const suggestion = result && result.suggestions.find((entry) => entry.id === suggestionId);
+    const profile = profiles().find((entry) => entry.id === profileId);
+    if (!suggestion || !profile) return;
+    if (suggestion.kind === "danbooru") {
+      await openProfile(profile);
+      dom.danbooruQuery.value = suggestion.value;
+      await searchDanbooru();
+      return;
+    }
+
+    if (trigger) {
+      trigger.disabled = true;
+      trigger.textContent = "处理中…";
+    }
+    try {
+      const inOpenDraft = Boolean(state.draft && state.draft.id === profileId);
+      let next = inOpenDraft ? core.createProfile(state.draft) : core.createProfile(profile);
+      if (suggestion.kind === "alias") {
+        next.aliases = core.normalizeAliases([...next.aliases, suggestion.value]);
+      } else if (suggestion.kind === "identity") {
+        next.identities = core.normalizeIdentities([...next.identities, suggestion.value]);
+      } else if (suggestion.kind === "avatar") {
+        const dataUrl = await loadImageAsAvatar(suggestion.value);
+        next.avatar = core.normalizeAvatar({
+          type: "eagle-item", dataUrl, itemId: suggestion.itemId, updatedAt: Date.now()
+        });
+      }
+      if (inOpenDraft) {
+        state.draft = next;
+        setDirty(true);
+      } else {
+        storeApi.setProfile(state.store, state.library, next);
+        if (!persistStore("补全建议保存失败")) return;
+      }
+      removeAuditSuggestion(profileId, suggestionId, suggestion.kind);
+      renderLibrary();
+      renderAudit();
+      if (state.draft && state.draft.id === profileId) {
+        renderDrawer();
+        renderProfileCheck();
+      }
+      showToast(inOpenDraft
+        ? `${suggestion.label}已加入未保存修改。`
+        : `${suggestion.label}已写入档案。`);
+    } catch (error) {
+      showToast(error.message || "应用补全建议失败。", true);
+      if (trigger) {
+        trigger.disabled = false;
+        trigger.textContent = suggestion.kind === "avatar" ? "使用" : "应用";
+      }
     }
   }
 
@@ -2583,56 +3427,146 @@
     );
     storeApi.setProfile(state.store, state.library, profile);
     persistStore();
+    syncOpenDraftRuntime(profileId);
     renderAll();
   }
 
-  async function saveUpdateToEagle(profileId, updateId, trigger) {
+  async function saveUpdatesToEagle(profileId, updateIds, trigger, options) {
     const profile = profiles().find((entry) => entry.id === profileId);
-    const update = profile && profile.updates.find((entry) => entry.id === updateId);
-    if (!profile || !update || update.savedToEagle) return;
+    const config = options || {};
+    const wanted = new Set(Array.isArray(updateIds) ? updateIds : [updateIds]);
+    const updates = profile && profile.updates.filter((entry) => wanted.has(entry.id) && !entry.savedToEagle);
+    if (!profile || !updates || !updates.length) return { saved: 0, existing: 0, failed: 0, total: 0 };
     const folderId = profile.primaryFolderId || profile.folderIds[0];
     if (!folderId) {
       showToast(`${profile.displayName || "这位创作者"}还没有关联可保存的 Eagle 文件夹。`, true);
-      return;
+      return { saved: 0, existing: 0, failed: updates.length, total: updates.length };
     }
     const danbooru = profile.identities.find((identity) => identity.platform === "danbooru");
-    const candidate = harvest.candidateFromUpdate(
-      update,
-      (danbooru && danbooru.canonicalName) || profile.displayName
-    );
-    if (!candidate) {
-      showToast("这条来源线索缺少可下载的原图地址，请先打开条目确认。", true);
-      return;
-    }
-
     const previousText = trigger && trigger.textContent;
     if (trigger) {
       trigger.disabled = true;
-      trigger.textContent = "保存中…";
+      trigger.textContent = updates.length > 1 ? `正在保存 0 / ${updates.length}…` : "保存中…";
     }
+    const outcome = { saved: 0, existing: 0, failed: 0, total: updates.length };
     try {
       const known = await knownIdsForFolder(folderId);
-      if (!known.has(candidate.id)) {
-        const payload = harvest.buildEaglePayload(candidate, folderId);
-        await eagle.item.addFromURL(payload.url, {
-          name: payload.name,
-          website: payload.website,
-          annotation: payload.annotation,
-          folders: payload.folders,
-          tags: payload.tags
-        });
-        state.harvestDownloaded.add(candidate.id);
+      let next = core.createProfile(profile);
+      for (let index = 0; index < updates.length; index += 1) {
+        let update = updates[index];
+        if (trigger && updates.length > 1) trigger.textContent = `正在保存 ${index + 1} / ${updates.length}…`;
+        try {
+          update = await loadCompleteUpdate(update);
+          next.updates = next.updates.map((entry) => entry.id === update.id ? update : entry);
+        } catch (_) {
+          // 原始简介属于保存载荷的一部分；网络失败时不能悄悄写入残缺注释。
+          outcome.failed += 1;
+          continue;
+        }
+        const candidate = harvest.candidateFromUpdate(
+          update,
+          (danbooru && danbooru.canonicalName) || profile.displayName
+        );
+        if (!candidate) {
+          outcome.failed += 1;
+          continue;
+        }
+        try {
+          if (known.has(candidate.id)) {
+            outcome.existing += 1;
+          } else {
+            const payload = harvest.buildEaglePayload(candidate, folderId);
+            await eagle.item.addFromURL(payload.url, {
+              name: payload.name,
+              website: payload.website,
+              annotation: payload.annotation,
+              folders: payload.folders,
+              tags: payload.tags
+            });
+            known.add(candidate.id);
+            state.harvestDownloaded.add(candidate.id);
+            outcome.saved += 1;
+          }
+          next.updates = next.updates.map((entry) => entry.id === update.id
+            ? { ...entry, savedToEagle: true, seen: true }
+            : entry);
+        } catch (_) {
+          outcome.failed += 1;
+        }
       }
-      updateOne(profile.id, update.id, () => ({ savedToEagle: true, seen: true }));
-      showToast(known.has(candidate.id)
-        ? "这张作品已在对应文件夹中，收件箱状态已同步。"
-        : `已保存到“${folderById(folderId)?.name || profile.displayName}”。`, false, "success");
+      if (outcome.saved || outcome.existing) {
+        storeApi.setProfile(state.store, state.library, next);
+        if (!persistStore("更新写入状态保存失败")) outcome.failed += outcome.saved + outcome.existing;
+        syncOpenDraftRuntime(profileId);
+      }
+      if (config.render !== false) renderAll();
+      if (config.toast !== false) {
+        const detail = outcome.failed
+          ? `已写入 ${outcome.saved} 项，已在库 ${outcome.existing} 项，失败 ${outcome.failed} 项。`
+          : outcome.saved
+            ? `已保存 ${outcome.saved} 项到“${folderById(folderId)?.name || profile.displayName}”。${outcome.existing ? `另有 ${outcome.existing} 项已在库中。` : ""}`
+            : "所选作品已在对应文件夹中，收件箱状态已同步。";
+        showToast(detail, Boolean(outcome.failed), outcome.failed ? "error" : "success");
+      }
+      return outcome;
     } catch (error) {
       if (trigger && trigger.isConnected) {
         trigger.disabled = false;
         trigger.textContent = previousText || "保存到 Eagle";
       }
       showToast(error.message || "保存到 Eagle 失败。", true);
+      return { ...outcome, failed: outcome.total };
+    } finally {
+      if (trigger && trigger.isConnected && !trigger.disabled) trigger.textContent = previousText || trigger.textContent;
+    }
+  }
+
+  function saveUpdateToEagle(profileId, updateId, trigger) {
+    return saveUpdatesToEagle(profileId, [updateId], trigger);
+  }
+
+  async function saveUpdateGroupToEagle(profileId, trigger) {
+    const profile = storedProfile(profileId);
+    if (!profile) return;
+    const ids = profile.updates.filter((entry) => !entry.savedToEagle).map((entry) => entry.id);
+    if (!ids.length) return;
+    await saveUpdatesToEagle(profileId, ids, trigger);
+  }
+
+  async function saveAllUpdatesToEagle(trigger) {
+    const groups = profiles().map((profile) => ({
+      profile,
+      ids: profile.updates.filter((entry) => !entry.savedToEagle).map((entry) => entry.id)
+    })).filter((entry) => entry.ids.length);
+    const total = groups.reduce((sum, entry) => sum + entry.ids.length, 0);
+    if (!total) return;
+    if (!window.confirm(`将把 ${total} 项未入库作品保存到各自关联的 Eagle 文件夹。是否继续？`)) return;
+    const previousText = trigger && trigger.textContent;
+    if (trigger) {
+      trigger.disabled = true;
+      trigger.textContent = `正在保存 0 / ${total}…`;
+    }
+    const totalOutcome = { saved: 0, existing: 0, failed: 0, total };
+    let completed = 0;
+    try {
+      for (const group of groups) {
+        const result = await saveUpdatesToEagle(group.profile.id, group.ids, null, { render: false, toast: false });
+        totalOutcome.saved += result.saved;
+        totalOutcome.existing += result.existing;
+        totalOutcome.failed += result.failed;
+        completed += group.ids.length;
+        if (trigger) trigger.textContent = `正在保存 ${completed} / ${total}…`;
+      }
+      renderAll();
+      showToast(totalOutcome.failed
+        ? `批量保存完成：写入 ${totalOutcome.saved} 项，已在库 ${totalOutcome.existing} 项，失败 ${totalOutcome.failed} 项。`
+        : `批量保存完成：写入 ${totalOutcome.saved} 项，已在库 ${totalOutcome.existing} 项。`,
+      Boolean(totalOutcome.failed), totalOutcome.failed ? "error" : "success");
+    } finally {
+      if (trigger && trigger.isConnected) {
+        trigger.disabled = false;
+        trigger.textContent = previousText || "保存全部未入库";
+      }
     }
   }
 
@@ -2643,6 +3577,7 @@
       storeApi.setProfile(state.store, state.library, profile);
     }
     persistStore();
+    if (state.draft) syncOpenDraftRuntime(state.draft.id);
     renderAll();
     showToast("所有更新已标为已读。");
   }
@@ -2738,6 +3673,13 @@
     dom.soundButton.classList.toggle("is-muted", !on);
     dom.soundButton.setAttribute("aria-pressed", String(on));
     dom.soundButton.title = on ? "操作音效：已开启" : "操作音效：已关闭";
+    if (dom.settingsSoundEnabled) dom.settingsSoundEnabled.checked = on;
+  }
+
+  function setSoundEnabled(enabled, preview) {
+    const next = sound.setPrefs({ ...sound.getPrefs(), enabled: Boolean(enabled) });
+    paintSoundButton();
+    if (preview && next.enabled) sound.play("success");
   }
 
   function hideToast() {
@@ -2751,11 +3693,10 @@
     // 提示条必须能主动关掉：它会盖住右下角的卡片，等 2.9 秒很难受。
     dom.toast.addEventListener("click", hideToast);
     dom.soundButton.addEventListener("click", () => {
-      const next = sound.setPrefs({ ...sound.getPrefs(), enabled: !sound.getPrefs().enabled });
-      paintSoundButton();
-      // 开启时立刻放一声，让人听到自己打开的是什么
-      if (next.enabled) sound.play("success");
+      setSoundEnabled(!sound.getPrefs().enabled, true);
     });
+    dom.settingsSoundEnabled.addEventListener("change", () =>
+      setSoundEnabled(dom.settingsSoundEnabled.checked, true));
     document.addEventListener("pointerdown", (event) => {
       if (event.target.closest("button, .nav-item, .filter-item, .source-chip--link, [role=button]")) {
         sound.play("tap");
@@ -2794,9 +3735,6 @@
       if (row) choosePickerRow(Number(row.dataset.pickerIndex));
     });
     dom.refreshButton.addEventListener("click", loadContext);
-    dom.displaySettingsButton.addEventListener("click", () => {
-      setDisplaySettingsOpen(dom.displaySettingsPanel.hidden);
-    });
     dom.libraryColumnCount.addEventListener("change", () => {
       applyLibraryView({ ...libraryViewPrefs(), columns: Number(dom.libraryColumnCount.value) });
     });
@@ -2806,21 +3744,25 @@
     dom.displaySettingsResetButton.addEventListener("click", () => {
       applyLibraryView({ columns: 0, width: 238 });
     });
-    document.addEventListener("pointerdown", (event) => {
-      if (dom.displaySettingsPanel.hidden || event.target.closest(".display-settings-wrap")) return;
-      setDisplaySettingsOpen(false);
-    });
     dom.pinButton.addEventListener("click", togglePin);
-    dom.searchInput.addEventListener("input", () => { paintSearchClear(); renderLibrary(); });
+    dom.searchInput.addEventListener("input", () => {
+      paintSearchClear();
+      state.auditResults = [];
+      setAuditStatus("");
+      renderLibrary();
+      renderAudit();
+    });
     dom.searchClear.addEventListener("click", (event) => {
       // 搜索框是 <label>，点子元素会把焦点交给 input —— 这里不需要
       event.preventDefault();
       clearSearchWithDissolve();
     });
     paintSearchClear();
-    document.querySelector(".primary-nav").addEventListener("click", (event) => {
-      const button = event.target.closest("[data-view]");
-      if (button) setView(button.dataset.view);
+    document.querySelectorAll(".primary-nav, .secondary-nav").forEach((navigation) => {
+      navigation.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-view]");
+        if (button) setView(button.dataset.view);
+      });
     });
     document.querySelector(".filter-list").addEventListener("click", (event) => {
       const button = event.target.closest("[data-filter]");
@@ -2829,7 +3771,10 @@
       document.querySelectorAll("[data-filter]").forEach((entry) => {
         entry.classList.toggle("is-active", entry === button);
       });
+      state.auditResults = [];
+      setAuditStatus("");
       renderLibrary();
+      renderAudit();
     });
     dom.artistGrid.addEventListener("click", async (event) => {
       // 来源标签与左下角设置是卡片中的两个局部动作，必须先拦下。
@@ -2950,6 +3895,23 @@
       }
       if (event.target.closest("[data-check-danbooru]")) checkDanbooru();
     });
+    dom.profileCheckButton.addEventListener("click", () => {
+      if (state.draft) runProfileCheck(state.draft.id);
+    });
+    dom.profileCheckRetryButton.addEventListener("click", () => {
+      if (state.draft) runProfileCheck(state.draft.id);
+    });
+    dom.profileCheckResults.addEventListener("click", async (event) => {
+      const apply = event.target.closest("[data-audit-suggestion]");
+      if (apply) {
+        await applyAuditSuggestion(apply.dataset.auditProfile, apply.dataset.auditSuggestion, apply);
+        return;
+      }
+      const ignore = event.target.closest("[data-ignore-audit-suggestion]");
+      if (ignore) {
+        await ignoreAuditSuggestion(ignore.dataset.ignoreAuditProfile, ignore.dataset.ignoreAuditSuggestion);
+      }
+    });
     dom.avatarFromSelectionButton.addEventListener("click", avatarFromSelection);
     dom.avatarFromFileButton.addEventListener("click", () => dom.avatarFileInput.click());
     dom.avatarFromSourcesButton.addEventListener("click", avatarFromSources);
@@ -3010,6 +3972,7 @@
     dom.cardBackgroundClearButton.addEventListener("click", clearCardBackground);
     dom.cardCompositionResetButton.addEventListener("click", resetCardComposition);
     dom.cardThemeResetButton.addEventListener("click", resetCardTheme);
+    dom.cardStyleToggle.addEventListener("click", () => setCardEditorOpen(!state.cardEditorOpen));
     dom.cardStylePreview.addEventListener("pointerdown", beginCardDrag);
     dom.cardStylePreview.addEventListener("pointermove", moveCardDrag);
     dom.cardStylePreview.addEventListener("pointerup", endCardDrag);
@@ -3024,7 +3987,17 @@
       // 顺序反了会导致点开一张卡就顺手触发了里面的动作。
       const toggle = event.target.closest("[data-toggle-update]");
       if (toggle) {
-        toggleUpdateCard(toggle.closest(".update-card"));
+        openUpdateDetail(toggle.dataset.profileId, toggle.dataset.toggleUpdate);
+        return;
+      }
+      const groupToggle = event.target.closest("[data-toggle-update-group]");
+      if (groupToggle) {
+        toggleUpdateGroup(groupToggle.dataset.toggleUpdateGroup);
+        return;
+      }
+      const groupSave = event.target.closest("[data-save-update-group]");
+      if (groupSave) {
+        await saveUpdateGroupToEagle(groupSave.dataset.saveUpdateGroup, groupSave);
         return;
       }
       const save = event.target.closest("[data-save-update]");
@@ -3057,9 +4030,76 @@
         event.target.closest(".update-card__image")?.classList.add("is-loaded");
       }
     }, true);
+    dom.closeUpdateDetailButton.addEventListener("click", closeUpdateDetail);
+    dom.updateDetailLayer.addEventListener("click", async (event) => {
+      if (event.target.classList.contains("update-detail-layer__backdrop")) {
+        closeUpdateDetail();
+        return;
+      }
+      const retry = event.target.closest("[data-retry-update-detail]");
+      if (retry && state.activeUpdateDetail) {
+        state.detailError = "";
+        await hydrateUpdateDetail(state.activeUpdateDetail.profileId, state.activeUpdateDetail.updateId);
+        return;
+      }
+      const save = event.target.closest("[data-save-update]");
+      if (save) {
+        await saveUpdateToEagle(save.dataset.profileId, save.dataset.saveUpdate, save);
+        renderUpdateDetail();
+        return;
+      }
+      const open = event.target.closest("[data-open-update]");
+      if (open && open.dataset.openUpdate) {
+        await eagle.shell.openExternal(open.dataset.openUpdate);
+        return;
+      }
+      const mark = event.target.closest("[data-mark-update]");
+      if (mark) {
+        const current = findUpdate(mark.dataset.profileId, mark.dataset.markUpdate);
+        if (current) {
+          await updateOne(current.profile.id, current.update.id, () => ({ seen: !current.update.seen }));
+          renderUpdateDetail();
+        }
+        return;
+      }
+      const edit = event.target.closest("[data-edit-profile]");
+      if (edit) {
+        closeUpdateDetail();
+        await openProfileById(edit.dataset.profileId);
+      }
+    });
+    dom.updateDetailLayer.addEventListener("error", (event) => {
+      if (event.target && event.target.tagName === "IMG") recoverPreviewImage(event.target);
+    }, true);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !dom.updateDetailLayer.hidden) closeUpdateDetail();
+    });
     dom.markAllReadButton.addEventListener("click", markAllRead);
+    dom.saveAllUpdatesButton.addEventListener("click", () => saveAllUpdatesToEagle(dom.saveAllUpdatesButton));
     dom.updatesGroupedButton.addEventListener("click", () => setUpdateView("grouped"));
     dom.updatesFlatButton.addEventListener("click", () => setUpdateView("flat"));
+    dom.backgroundUpdateEnabled.addEventListener("change", () =>
+      setBackgroundUpdatesEnabled(dom.backgroundUpdateEnabled.checked));
+    dom.backgroundUpdateInterval.addEventListener("change", () =>
+      setBackgroundUpdatesInterval(Number(dom.backgroundUpdateInterval.value)));
+    dom.backgroundUpdateRunNow.addEventListener("click", () =>
+      runBackgroundUpdates({ manual: true }));
+    dom.auditRunButton.addEventListener("click", runGalleryAudit);
+    dom.auditGrid.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-audit-suggestion]");
+      if (button) {
+        await applyAuditSuggestion(
+          button.dataset.auditProfile,
+          button.dataset.auditSuggestion,
+          button
+        );
+        return;
+      }
+      const ignore = event.target.closest("[data-ignore-audit-suggestion]");
+      if (ignore) {
+        await ignoreAuditSuggestion(ignore.dataset.ignoreAuditProfile, ignore.dataset.ignoreAuditSuggestion);
+      }
+    });
 
     // ---- 作品采集 ----
     dom.harvestSearchButton.addEventListener("click", searchHarvestCandidates);
@@ -3088,9 +4128,6 @@
     });
     dom.harvestDiagnoseButton.addEventListener("click", runHarvestDiagnosis);
     dom.harvestDiagnosisClose.addEventListener("click", () => { dom.harvestDiagnosis.hidden = true; });
-    dom.harvestSettingsToggle.addEventListener("click", () => {
-      dom.harvestSettings.hidden = !dom.harvestSettings.hidden;
-    });
     for (const input of [dom.harvestConcurrency, dom.harvestDelay]) {
       input.addEventListener("change", () => {
         const prefs = {
@@ -3124,13 +4161,13 @@
       }
     }, true);
     dom.lightboxImage.addEventListener("error", () => recoverPreviewImage(dom.lightboxImage));
-    dom.lightboxClose.addEventListener("click", closeLightbox);
     dom.lightboxDismiss.addEventListener("click", closeLightbox);
-    // 点图片以外的空白处关闭。遮罩虽然在最底层，但 .lightbox__body 铺满整层
-    // 压在它上面，光给遮罩绑事件是收不到点击的 —— 得在容器上判断落点。
-    dom.harvestLightbox.addEventListener("click", (event) => {
-      if (!event.target.closest("img, .lightbox__nav, .lightbox__actions, .lightbox__meta")) {
-        closeLightbox();
+    dom.harvestLightbox.addEventListener("click", async (event) => {
+      if (event.target.classList.contains("update-detail-layer__backdrop")) closeLightbox();
+      const retry = event.target.closest("[data-retry-harvest-detail]");
+      if (retry) {
+        const entry = state.harvestCandidates[state.lightboxIndex];
+        if (entry) await hydrateHarvestDetail(entry.id);
       }
     });
     dom.lightboxPrev.addEventListener("click", () => moveLightbox(-1));
@@ -3143,6 +4180,10 @@
     dom.lightboxOpen.addEventListener("click", () => {
       const entry = state.harvestCandidates[state.lightboxIndex];
       if (entry) eagle.shell.openExternal(entry.pageUrl);
+    });
+    dom.lightboxSource.addEventListener("click", () => {
+      const entry = state.harvestCandidates[state.lightboxIndex];
+      if (entry && entry.sourceUrl) eagle.shell.openExternal(entry.sourceUrl);
     });
     document.addEventListener("keydown", (event) => {
       if (dom.harvestLightbox.hidden) return;
@@ -3199,11 +4240,6 @@
       if (state.harvestQueue) state.harvestQueue.clearFinished();
     });
     window.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !dom.displaySettingsPanel.hidden) {
-        setDisplaySettingsOpen(false);
-        dom.displaySettingsButton.focus();
-        return;
-      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase() === "k") {
         event.preventDefault();
         setView("library");
@@ -3223,10 +4259,8 @@
         closeDrawer();
       }
     });
-    // 遮罩点击关闭。此前刻意禁用以防误关，但那让出口只剩一个按钮 ——
-    // 按钮一旦被遮住（顶栏改 fixed 时就发生过）用户就被彻底困住。
-    // 有未保存改动时 closeDrawer 内部仍会确认，误关风险由那道确认承担。
-    dom.drawerLayer.querySelector(".drawer-scrim").addEventListener("click", closeDrawer);
+    // 抽屉是长表单，遮罩只负责阻挡背景交互；关闭统一走右上角与 Escape，
+    // 防止用户在拖动滚动条、选择图片或移动鼠标时误触丢失上下文。
     window.addEventListener("beforeunload", (event) => {
       if (!state.dirty) return;
       event.preventDefault();
@@ -3252,4 +4286,7 @@
   eagle.onPluginShow(loadContext);
   eagle.onLibraryChanged(loadContext);
   eagle.onThemeChanged(applyTheme);
+  if (typeof eagle.onPluginBeforeExit === "function") {
+    eagle.onPluginBeforeExit(() => window.clearTimeout(state.backgroundTimer));
+  }
 })();

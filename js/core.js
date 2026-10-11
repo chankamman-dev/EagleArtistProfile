@@ -274,6 +274,16 @@
     return result;
   }
 
+  function normalizeArtistCommentary(value) {
+    const source = value && typeof value === "object" ? value : {};
+    return {
+      originalTitle: cleanText(source.originalTitle || source.original_title),
+      originalDescription: cleanText(source.originalDescription || source.original_description),
+      translatedTitle: cleanText(source.translatedTitle || source.translated_title),
+      translatedDescription: cleanText(source.translatedDescription || source.translated_description)
+    };
+  }
+
   function normalizeUpdate(value) {
     const source = value && typeof value === "object" ? value : {};
     const platform = cleanText(source.platform) || "danbooru";
@@ -286,11 +296,23 @@
       pageUrl: normalizeUrl(source.pageUrl),
       sourceUrl: normalizeUrl(source.sourceUrl),
       previewUrl: normalizeUrl(source.previewUrl),
+      largeImageUrl: normalizeUrl(source.largeImageUrl),
       imageUrl: normalizeUrl(source.imageUrl),
+      width: Math.max(0, Math.round(Number(source.width) || 0)),
+      height: Math.max(0, Math.round(Number(source.height) || 0)),
       indexedAt: cleanText(source.indexedAt),
       publishedAt: cleanText(source.publishedAt),
+      artistTags: normalizeAliases(source.artistTags),
+      generalTags: normalizeAliases(source.generalTags),
       characterTags: normalizeAliases(source.characterTags),
       workTags: normalizeAliases(source.workTags),
+      metaTags: normalizeAliases(source.metaTags),
+      score: Number(source.score) || 0,
+      rating: cleanText(source.rating),
+      fileExt: cleanText(source.fileExt),
+      fileSize: Math.max(0, Math.round(Number(source.fileSize) || 0)),
+      commentary: normalizeArtistCommentary(source.commentary),
+      detailsLoaded: Boolean(source.detailsLoaded),
       seen: Boolean(source.seen),
       savedToEagle: Boolean(source.savedToEagle),
       discoveredAt: Number(source.discoveredAt) || Date.now()
@@ -307,6 +329,18 @@
       result.push(update);
     }
     return result.sort((a, b) => String(b.indexedAt).localeCompare(String(a.indexedAt)));
+  }
+
+  function normalizeSuggestionKeys(value) {
+    return unique((Array.isArray(value) ? value : [])
+      .map((entry) => cleanText(entry))
+      .filter(Boolean))
+      .slice(0, 240);
+  }
+
+  function suggestionKey(suggestion) {
+    const source = suggestion && typeof suggestion === "object" ? suggestion : {};
+    return cleanText(source.id) || `${cleanText(source.kind)}:${cleanText(source.value)}`;
   }
 
   function createProfile(input) {
@@ -330,6 +364,7 @@
       note: cleanText(value.note),
       syncDescription: value.syncDescription !== false,
       updates: normalizeUpdates(value.updates),
+      ignoredSuggestions: normalizeSuggestionKeys(value.ignoredSuggestions),
       createdAt: Number(value.createdAt) || Date.now(),
       updatedAt: Number(value.updatedAt) || Date.now()
     };
@@ -614,6 +649,38 @@
     return normalizeUpdates(Array.from(byId.values()));
   }
 
+  // 抽屉的编辑内容与后台检查都可能在同一段时间内改同一份档案。
+  // 这里明确划分所有权：草稿拥有可编辑的身份、别名、备注与外观；
+  // 已存档案拥有运行态（收件箱、水位线、检查错误与已忽略建议）。
+  // 这样保存草稿不会把检查期间刚写入的运行态倒退回旧快照。
+  function mergeProfileRuntime(draftInput, storedInput) {
+    const draft = createProfile(draftInput);
+    const stored = createProfile(storedInput);
+    const storedById = new Map(stored.identities.map((identity) => [identity.id, identity]));
+    const identities = draft.identities.map((identity) => {
+      const current = storedById.get(identity.id);
+      // 用户将同一个来源改绑到另一条外部身份时，不能带走旧身份的水位线。
+      if (!current || current.platform !== identity.platform || current.externalId !== identity.externalId) {
+        return identity;
+      }
+      return normalizeIdentity({
+        ...identity,
+        lastCheckedAt: current.lastCheckedAt,
+        lastSeenPostId: current.lastSeenPostId,
+        lastError: current.lastError
+      });
+    });
+    return createProfile({
+      ...draft,
+      identities,
+      updates: stored.updates,
+      ignoredSuggestions: normalizeSuggestionKeys([
+        ...draft.ignoredSuggestions,
+        ...stored.ignoredSuggestions
+      ])
+    });
+  }
+
   function formatDate(timestamp) {
     const value = Number(timestamp) || Date.parse(timestamp);
     if (!value) return "—";
@@ -660,8 +727,11 @@
     SCRIM_COLOR,
     normalizeIdentity,
     normalizeIdentities,
+    normalizeArtistCommentary,
     normalizeUpdate,
     normalizeUpdates,
+    normalizeSuggestionKeys,
+    suggestionKey,
     createProfile,
     profileLinks,
     extractLinksFromText,
@@ -681,6 +751,7 @@
     folderDepths,
     profileForItem,
     mergeUpdates,
+    mergeProfileRuntime,
     applyUpdateBaseline,
     highestPostId,
     formatDate,

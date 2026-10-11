@@ -53,6 +53,7 @@ function memoryStorage(seed) {
 test("每个音按自己的音符表排程，不同事件听感不同", () => {
   const fake = fakeContext();
   const player = feedback.createPlayer({ createContext: () => fake.context });
+  player.setPrefs({ enabled: true });
 
   assert.strictEqual(player.play("tap"), true);
   assert.strictEqual(fake.oscillators.length, 1, "tap 是单音，长了连点会糊成一片");
@@ -71,7 +72,9 @@ test("每个音按自己的音符表排程，不同事件听感不同", () => {
 
 test("音量包络用斜坡，不直接设定终值", () => {
   const fake = fakeContext();
-  feedback.createPlayer({ createContext: () => fake.context }).play("tap");
+  const player = feedback.createPlayer({ createContext: () => fake.context });
+  player.setPrefs({ enabled: true });
+  player.play("tap");
   // 直接把增益设为 0 或峰值会产生可闻的"啪"声，必须走 exponentialRamp
   assert.ok(fake.ramps.some((entry) => entry.kind === "ramp"), "必须有斜坡");
   const sets = fake.ramps.filter((entry) => entry.kind === "set");
@@ -102,7 +105,9 @@ test("音量为 0 等同静音", () => {
 
 test("上下文被浏览器挂起时会先恢复", () => {
   const fake = fakeContext("suspended");
-  feedback.createPlayer({ createContext: () => fake.context }).play("tap");
+  const player = feedback.createPlayer({ createContext: () => fake.context });
+  player.setPrefs({ enabled: true });
+  player.play("tap");
   assert.strictEqual(fake.context.resumed, 1, "没有用户手势前上下文是挂起的，必须 resume");
 });
 
@@ -121,8 +126,17 @@ test("未知音名不发声", () => {
 test("存储损坏时回落到默认值，不影响功能", () => {
   const storage = memoryStorage({ [feedback.PREFS_KEY]: "{坏掉的 JSON" });
   const prefs = feedback.readPrefs(storage);
-  assert.strictEqual(prefs.enabled, true);
+  assert.strictEqual(prefs.enabled, false);
   assert.ok(prefs.volume > 0 && prefs.volume <= 1);
+});
+
+test("初次使用默认静音，用户开启后才播放", () => {
+  const fake = fakeContext();
+  const player = feedback.createPlayer({ createContext: () => fake.context, storage: memoryStorage() });
+  assert.strictEqual(player.getPrefs().enabled, false);
+  assert.strictEqual(player.play("tap"), false);
+  player.setPrefs({ enabled: true });
+  assert.strictEqual(player.play("tap"), true);
 });
 
 console.log("feedback tests passed");

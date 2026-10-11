@@ -61,9 +61,7 @@
     ].join(",");
   }
 
-  // 与 Grabber 保持一致：全部标签逗号连接写进注释，
-  // 这样新旧素材在 Eagle 里的检索方式相同。
-  function buildAnnotation(post) {
+  function tagAnnotation(post) {
     return [
       ...tagList(post.tag_string_general),
       ...tagList(post.tag_string_artist),
@@ -71,6 +69,27 @@
       ...tagList(post.tag_string_copyright),
       ...tagList(post.tag_string_meta)
     ].join(",");
+  }
+
+  function composeAnnotation(tags, commentaryInput, sourceUrl) {
+    const commentary = core.normalizeArtistCommentary(commentaryInput);
+    const sections = [String(tags || "").trim()];
+    if (commentary.originalTitle) sections.push(`【作者原始标题】\n${commentary.originalTitle}`);
+    if (commentary.originalDescription) sections.push(`【作者原始简介】\n${commentary.originalDescription}`);
+    if (commentary.translatedTitle) sections.push(`【翻译标题】\n${commentary.translatedTitle}`);
+    if (commentary.translatedDescription) sections.push(`【翻译简介】\n${commentary.translatedDescription}`);
+    if (sourceUrl) sections.push(`【原始来源】\n${core.normalizeUrl(sourceUrl)}`);
+    return sections.filter(Boolean).join("\n\n");
+  }
+
+  // 与 Grabber 保持一致：标签仍在注释首段逗号连接，后续追加作者原文与来源。
+  // 这样既保留旧库的检索习惯，也不会在下载时丢失作品语境。
+  function buildAnnotation(post) {
+    return composeAnnotation(
+      tagAnnotation(post),
+      post.artist_commentary || post.commentary,
+      post.source
+    );
   }
 
   // Danbooru 的检索语法：画师标签 + metatag。实测 score/rating/排除标签
@@ -94,6 +113,13 @@
     if (!id) return null;
     const downloadUrl = core.normalizeUrl(post.file_url || post.large_file_url || "");
     if (!downloadUrl) return null;
+    const tags = tagAnnotation(post);
+    const commentary = core.normalizeArtistCommentary(post.artist_commentary || post.commentary);
+    const artistTags = tagList(post.tag_string_artist);
+    const generalTags = tagList(post.tag_string_general);
+    const characterTags = tagList(post.tag_string_character);
+    const workTags = tagList(post.tag_string_copyright);
+    const metaTags = tagList(post.tag_string_meta);
     return {
       id,
       pageUrl: `https://danbooru.donmai.us/posts/${id}`,
@@ -111,7 +137,26 @@
       rating: core.cleanText(post.rating),
       createdAt: core.cleanText(post.created_at),
       sourceUrl: core.normalizeUrl(post.source),
-      annotation: buildAnnotation(post)
+      artistTags,
+      generalTags,
+      characterTags,
+      workTags,
+      metaTags,
+      tagAnnotation: tags,
+      commentary,
+      detailsLoaded: Boolean(post.details_loaded || post.detailsLoaded),
+      annotation: composeAnnotation(tags, commentary, post.source)
+    };
+  }
+
+  function withArtistCommentary(candidateInput, commentaryInput) {
+    const candidate = candidateInput && typeof candidateInput === "object" ? candidateInput : {};
+    const commentary = core.normalizeArtistCommentary(commentaryInput);
+    return {
+      ...candidate,
+      commentary,
+      detailsLoaded: true,
+      annotation: composeAnnotation(candidate.tagAnnotation || candidate.annotation, commentary, candidate.sourceUrl)
     };
   }
 
@@ -126,9 +171,19 @@
       preview_file_url: source.previewUrl,
       source: source.sourceUrl,
       created_at: source.indexedAt || source.publishedAt,
-      tag_string_artist: core.cleanText(artistTag),
+      file_ext: source.fileExt,
+      file_size: source.fileSize,
+      image_width: source.width,
+      image_height: source.height,
+      score: source.score,
+      rating: source.rating,
+      details_loaded: source.detailsLoaded,
+      artist_commentary: source.commentary,
+      tag_string_general: (source.generalTags || []).join(" "),
+      tag_string_artist: (source.artistTags || []).join(" ") || core.cleanText(artistTag),
       tag_string_character: (source.characterTags || []).join(" "),
-      tag_string_copyright: (source.workTags || []).join(" ")
+      tag_string_copyright: (source.workTags || []).join(" "),
+      tag_string_meta: (source.metaTags || []).join(" ")
     });
   }
 
@@ -324,9 +379,12 @@
     postIdFromItemName,
     knownPostIds,
     buildFileName,
+    tagAnnotation,
+    composeAnnotation,
     buildAnnotation,
     buildTagQuery,
     normalizeCandidate,
+    withArtistCommentary,
     candidateFromUpdate,
     selectNewCandidates,
     summarize,

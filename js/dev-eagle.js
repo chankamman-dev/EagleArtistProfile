@@ -31,7 +31,9 @@
     id: "f-root", name: "画师", description: "", children: ARTISTS.map((artist) => ({
       id: artist.id,
       name: artist.name,
-      description: "",
+      description: artist.id === "f-take"
+        ? "https://x.com/takegarou\nhttps://www.pixiv.net/users/1234"
+        : "",
       children: [],
       open: async () => console.log("[dev-eagle] folder.open", artist.name),
       save: async () => {}
@@ -48,6 +50,7 @@
     const items = [];
     for (let index = 0; index < total; index += 1) {
       items.push({
+        id: `dev-${folderId}-${index}`,
         // 沿用 Grabber 命名，判重逻辑在 dev 里也走真实路径
         name: `${10000000 + index * 37},${artist.name},original,unknown`,
         url: "",
@@ -86,10 +89,12 @@
       setAlwaysOnTop: async () => {}
     },
     shell: { openExternal: async (url) => console.log("[dev-eagle] openExternal", url) },
+    notification: { show: async (options) => console.log("[dev-eagle] notification", options) },
     app: { theme: Promise.resolve("DARK"), show: async () => {} },
     onPluginCreate: (fn) => { showHandlers.create.push(fn); },
     onPluginShow: (fn) => { showHandlers.show.push(fn); },
     onLibraryChanged: (fn) => { showHandlers.library.push(fn); },
+    onPluginBeforeExit: () => {},
     onThemeChanged: (fn) => { showHandlers.theme.push(fn); }
   };
 
@@ -113,7 +118,8 @@
     const update = (id, seen) => ({
       id: `danbooru:${id}`, externalId: String(id), platform: "danbooru",
       title: `新收录 #${id}`, pageUrl: `https://danbooru.donmai.us/posts/${id}`,
-      previewUrl: artFor(`post${id}`, false), indexedAt: new Date(now - id % 5 * DAY).toISOString(),
+      previewUrl: artFor(`post${id}`, false), imageUrl: artFor(`post${id}`, true),
+      indexedAt: new Date(now - id % 5 * DAY).toISOString(),
       characterTags: ["naruto_maki_(naruto05)", "okabe_rintarou"],
       workTags: ["girls_band_cry", "steins;gate"],
       sourceUrl: `https://x.com/artist/status/${id}`,
@@ -130,6 +136,15 @@
       { folder: "f-si", name: "si", aliases: ["si_(wooupp)"], identities: [x("wooupp")] },
       { folder: "f-morii", name: "森井しづき", identities: [danbooru("morii_shizuki", 8, 12, "10800000")] }
     ];
+    // 开发页必须覆盖真实收件箱的密度：多个创作者、每组数十张，
+    // 否则“单组 3 张”的样例会掩盖布局撑列、展开溢出等问题。
+    const makeUpdates = (firstId, total, unreadCount) => Array.from(
+      { length: total }, (_, index) => update(firstId - index, index >= unreadCount)
+    );
+    rows.find((row) => row.folder === "f-danlan").updates = makeUpdates(11902371, 31, 7);
+    rows.find((row) => row.folder === "f-si").updates = makeUpdates(11805211, 25, 4);
+    rows.find((row) => row.folder === "f-morii").updates = makeUpdates(11726848, 24, 3);
+
     for (const row of rows) {
       storeApi.setProfile(store, LIBRARY, core.createProfile({
         libraryPath: LIBRARY.path,

@@ -113,6 +113,25 @@ test("写入 Eagle 的载荷带上条目页地址，供以后判重", () => {
   assert.ok(payload.annotation.includes("naruto_maki_(naruto05)"));
 });
 
+test("Eagle 注释会保留作者原始简介、翻译与原始来源", () => {
+  const candidate = harvest.selectNewCandidates([{
+    id: 11902132,
+    file_url: "https://cdn.donmai.us/original.jpg",
+    source: "https://x.com/ponkan_8/status/1",
+    tag_string_artist: "ponkan_8",
+    tag_string_general: "1girl aquarium",
+    artist_commentary: {
+      original_description: "結衣ちゃんと水族館デート🪼",
+      translated_description: "与结衣的水族馆约会"
+    },
+    details_loaded: true
+  }], new Set())[0];
+  const payload = harvest.buildEaglePayload(candidate, "FOLDER1");
+  assert.match(payload.annotation, /【作者原始简介】\n結衣ちゃんと水族館デート🪼/);
+  assert.match(payload.annotation, /【翻译简介】\n与结衣的水族馆约会/);
+  assert.match(payload.annotation, /【原始来源】\nhttps:\/\/x\.com\/ponkan_8\/status\/1/);
+});
+
 test("更新收件箱复用采集载荷，不形成第二套文件名与判重规则", () => {
   const candidate = harvest.candidateFromUpdate({
     externalId: "11835589",
@@ -121,12 +140,18 @@ test("更新收件箱复用采集载荷，不形成第二套文件名与判重�
     sourceUrl: "https://x.com/artist/status/1",
     indexedAt: "2026-07-25T00:00:00Z",
     characterTags: ["character_a"],
-    workTags: ["work_a"]
+    workTags: ["work_a"],
+    generalTags: ["1girl", "aquarium"],
+    metaTags: ["highres"],
+    commentary: { originalDescription: "作者原文" },
+    detailsLoaded: true
   }, "artist_a");
   assert.strictEqual(candidate.id, "11835589");
   assert.strictEqual(candidate.downloadUrl, "https://cdn.donmai.us/original/c6/24/abc.jpg");
   assert.strictEqual(candidate.fileName, "11835589,artist_a,work_a,character_a");
   assert.ok(candidate.annotation.includes("artist_a"));
+  assert.ok(candidate.annotation.includes("1girl,aquarium"));
+  assert.ok(candidate.annotation.includes("【作者原始简介】\n作者原文"));
 });
 
 // 三个地址各司其职：缩略图省流量、大图够看清、下载必须是原图。
@@ -146,6 +171,23 @@ test("缩略图 / 大图 / 下载各用不同分辨率的地址", () => {
     id: 2, file_url: "https://cdn.donmai.us/original/b.png"
   }], new Set())[0];
   assert.strictEqual(noSample.sampleUrl, "https://cdn.donmai.us/original/b.png");
+});
+
+test("采集候选保留详情面板需要的全部分类标签", () => {
+  const candidate = harvest.normalizeCandidate({
+    id: 11835589,
+    file_url: "https://cdn.donmai.us/original/a.jpg",
+    tag_string_artist: "artist_a artist_b",
+    tag_string_copyright: "work_a",
+    tag_string_character: "character_a",
+    tag_string_general: "1girl long_hair",
+    tag_string_meta: "highres official_art"
+  });
+  assert.deepStrictEqual(candidate.artistTags, ["artist_a", "artist_b"]);
+  assert.deepStrictEqual(candidate.workTags, ["work_a"]);
+  assert.deepStrictEqual(candidate.characterTags, ["character_a"]);
+  assert.deepStrictEqual(candidate.generalTags, ["1girl", "long_hair"]);
+  assert.deepStrictEqual(candidate.metaTags, ["highres", "official_art"]);
 });
 
 test("体积汇总用于下载前的预估", () => {

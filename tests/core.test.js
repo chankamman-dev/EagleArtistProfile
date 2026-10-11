@@ -410,4 +410,42 @@ test("再次检查不会篡改已有条目的已读状态", () => {
   assert.strictEqual(state["200"], false, "用户没读过的不能因为水位线上移就被当成已读");
 });
 
+test("保存抽屉草稿会合入检查期间写入的运行态", () => {
+  const draft = core.createProfile({
+    id: "artist-runtime", folderId: "folder-runtime", displayName: "草稿名称",
+    aliases: ["draft-alias"],
+    identities: [{ id: "danbooru-runtime", platform: "danbooru", externalId: "1", canonicalName: "artist", lastSeenPostId: "100" }],
+    updates: [{ id: "danbooru:100", externalId: "100", seen: false }],
+    ignoredSuggestions: ["alias:old"]
+  });
+  const stored = core.createProfile({
+    ...draft,
+    displayName: "旧名称",
+    aliases: ["stored-alias"],
+    identities: [{ id: "danbooru-runtime", platform: "danbooru", externalId: "1", canonicalName: "artist", lastCheckedAt: 123, lastSeenPostId: "200" }],
+    updates: [{ id: "danbooru:200", externalId: "200", seen: true, savedToEagle: true }],
+    ignoredSuggestions: ["avatar:cover"]
+  });
+  const merged = core.mergeProfileRuntime(draft, stored);
+  assert.strictEqual(merged.displayName, "草稿名称", "表单文字仍由草稿拥有");
+  assert.deepStrictEqual(merged.aliases, ["draft-alias"], "未保存的别名不被后台快照覆盖");
+  assert.strictEqual(merged.identities[0].lastSeenPostId, "200", "检查水位线不能被旧草稿倒退");
+  assert.strictEqual(merged.identities[0].lastCheckedAt, 123);
+  assert.deepStrictEqual(merged.updates.map((entry) => entry.id), ["danbooru:200"], "收件箱以最新持久态为准");
+  assert.deepStrictEqual(merged.ignoredSuggestions, ["alias:old", "avatar:cover"], "忽略建议必须合并而不是覆盖");
+});
+
+test("改绑到新的外部身份时不继承旧水位线", () => {
+  const draft = core.createProfile({
+    id: "artist-rebind", folderId: "folder-rebind", displayName: "改绑",
+    identities: [{ id: "shared-id", platform: "danbooru", externalId: "2", lastSeenPostId: "" }]
+  });
+  const stored = core.createProfile({
+    ...draft,
+    identities: [{ id: "shared-id", platform: "danbooru", externalId: "1", lastSeenPostId: "999", lastCheckedAt: 123 }]
+  });
+  const merged = core.mergeProfileRuntime(draft, stored);
+  assert.strictEqual(merged.identities[0].lastSeenPostId, "", "旧身份的游标不能污染新绑定");
+});
+
 console.log("core tests passed");
