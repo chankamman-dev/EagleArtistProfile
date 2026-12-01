@@ -1,0 +1,79 @@
+/* 图片右侧速览。与主窗口同一套语言：单色、扁平、胶囊，
+   强调色只留给「有待查看的更新」。面板本身嵌在 Eagle 的侧栏里，
+   所以底色用半透明的明度台阶，跟随宿主而不是自带一块底。 */
+:root {
+  color-scheme: dark;
+  --panel: rgba(255, 255, 255, 0.05);
+  --well: rgba(255, 255, 255, 0.07);
+  --well-hover: rgba(255, 255, 255, 0.14);
+  --text: #f1f1f1;
+  --muted: #a3a3a3;
+  --faint: #6f6f6f;
+  --solid: #f1f1f1;
+  --on-solid: #1f1f1f;
+  --accent: #ff97ad;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+}
+body[data-theme="LIGHT"], body[data-theme="LIGHTGRAY"] {
+  color-scheme: light;
+  --panel: rgba(0, 0, 0, 0.045);
+  --well: rgba(0, 0, 0, 0.06);
+  --well-hover: rgba(0, 0, 0, 0.12);
+  --text: #333333;
+  --muted: #777777;
+  --faint: #a8a8a8;
+  --solid: #454545;
+  --on-solid: #ffffff;
+  --accent: #e8587a;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { width: 100%; min-height: 100%; margin: 0; overflow: hidden; background: transparent; color: var(--text); font-size: 12px; line-height: 1.5; }
+button { font: inherit; }
+
+.inspector-card { padding: 14px; border-radius: 16px; background: var(--panel); }
+.inspector-card__header, .identity { display: flex; align-items: center; }
+.inspector-card__header { justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.eyebrow { display: none; }
+h1 { margin: 0; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.count { padding: 1px 9px; border-radius: 999px; background: var(--well); color: var(--muted); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.state-message { display: grid; place-items: center; align-content: center; min-height: 130px; color: var(--muted); font-size: 12px; text-align: center; }
+.state-message strong, .state-message span { display: block; }
+.state-message strong { color: var(--text); font-size: 13px; font-weight: 800; }
+.state-message span { max-width: 230px; margin-top: 4px; line-height: 1.6; }
+
+.profile { animation: rise-in 420ms var(--ease-out); }
+.identity { gap: 10px; }
+.avatar { display: grid; place-items: center; flex: 0 0 auto; overflow: hidden; width: 38px; height: 38px; border-radius: 50%; background: var(--well); color: var(--muted); font-size: 14px; font-weight: 800; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.identity__text { min-width: 0; flex: 1; }
+.identity__text strong, .identity__text span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.identity__text strong { font-size: 14px; font-weight: 800; line-height: 1.35; }
+.identity__text span { color: var(--muted); font-size: 11px; }
+
+.icon-button { display: grid; place-items: center; flex: 0 0 auto; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; outline: none; background: var(--well); color: var(--muted); cursor: pointer; transition: transform 160ms var(--ease-out), background-color 200ms ease, color 200ms ease; }
+.icon-button:hover { background: var(--solid); color: var(--on-solid); }
+.icon-button:focus-visible, .link-chip:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.icon-button:active, .link-chip:active { transform: scale(.92); }
+.icon-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.links:empty { display: none; }
+.link-chip { height: 26px; padding: 0 12px; border: 0; border-radius: 999px; outline: none; background: var(--well); color: var(--text); font-size: 11px; font-weight: 700; cursor: pointer; transition: transform 160ms var(--ease-out), background-color 200ms ease, color 200ms ease; }
+.link-chip:hover { background: var(--solid); color: var(--on-solid); }
+
+.meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; color: var(--faint); font-size: 11px; }
+.meta-row .has-unread { color: var(--accent); font-weight: 700; }
+
+/* 点「在画师库中查看」后的回执：Eagle 不允许 inspector 唤起主窗口，
+   只能登记目标，由主窗口下次打开时自动定位。 */
+.jump-hint { margin: 10px 0 0; padding: 8px 12px; border-radius: 12px; background: var(--well); color: var(--muted); font-size: 11px; line-height: 1.6; animation: rise-in 420ms var(--ease-out); }
+.jump-hint[hidden] { display: none; }
+
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
