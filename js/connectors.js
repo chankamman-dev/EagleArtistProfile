@@ -98,7 +98,7 @@
     return "";
   }
 
-  function nodeRequestText(url, redirects) {
+  function nodeRequestText(url, redirects, restrictHost) {
     const remaining = redirects == null ? 3 : redirects;
     return new Promise((resolve, reject) => {
       try {
@@ -114,7 +114,12 @@
           const location = response.headers.location;
           if (status >= 300 && status < 400 && location && remaining > 0) {
             response.resume();
-            nodeRequestText(new URL(location, url).href, remaining - 1).then(resolve, reject);
+            try {
+              const target = new URL(location, url);
+              if (restrictHost && (target.origin !== restrictHost || target.username || target.password ||
+                  target.pathname !== new URL(url).pathname)) throw new Error("来源跳转至其他页面，已跳过。");
+              nodeRequestText(target.href, remaining - 1, restrictHost).then(resolve, reject);
+            } catch (error) { reject(error); }
             return;
           }
           if (status < 200 || status >= 300) {
@@ -126,7 +131,9 @@
           response.setEncoding("utf8");
           response.on("data", (chunk) => {
             if (body.length < 2 * 1024 * 1024) body += chunk;
+            else request.destroy(new Error("来源页面过大。"));
           });
+          response.on("error", reject);
           response.on("end", () => resolve(body));
         });
         request.setTimeout(15000, () => request.destroy(new Error("读取来源页面超时。")));
@@ -135,6 +142,28 @@
         reject(error);
       }
     });
+  }
+
+  // 自动获取只允许已识别的公开主页和对应图片域，不跟随登录页，不发送账号凭据。
+  function acceptsAvatar(platform, value) {
+    let url;
+    try { url = new URL(value); } catch (_) { return false; }
+    if (url.protocol !== "https:" || url.port || url.username || url.password) return false;
+    const host = url.hostname;
+    if (platform === "x") return host === "pbs.twimg.com" && url.pathname.startsWith("/profile_images/");
+    if (platform === "pixiv") return host === "i.pximg.net" && url.pathname.includes("/user-profile/");
+    if (platform === "bilibili") return host.endsWith(".hdslb.com") && url.pathname.includes("/bfs/face/");
+    return platform === "weibo" && host.endsWith(".sinaimg.cn") && /\/crop\.|\/orj360\/|\/large\//.test(url.pathname);
+  }
+
+  async function publicAvatar(source, loadText = nodeRequestText) {
+    const url = new URL(source.profileUrl);
+    const hosts = { x:"x.com", pixiv:"www.pixiv.net", bilibili:"space.bilibili.com", weibo:"weibo.com" };
+    if (url.origin !== "https://" + hosts[source.platform] || url.username || url.password) throw new Error("不支持该公开来源。");
+    const html = await loadText(url.href, 2, url.origin);
+    const image = avatarUrlFromHtml(html, url.href);
+    if (!acceptsAvatar(source.platform, image)) throw new Error("未公开可验证的头像，可能需要登录。");
+    return image;
   }
 
   async function resolveProfileAvatar(identity, options) {
@@ -483,6 +512,8 @@
     buildUrl,
     avatarUrlFromHtml,
     resolveProfileAvatar,
+    publicAvatar,
+    acceptsAvatar,
     diagnose,
     classifyProbe,
     summarizeDiagnosis,

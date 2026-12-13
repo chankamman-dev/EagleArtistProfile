@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="512" height="512">
+<title>墨团 · mascot</title>
+<defs>
+  <linearGradient id="ink" x2=".25" y2="1"><stop stop-color="#50505c"/><stop offset=".45" stop-color="#272732"/><stop offset="1" stop-color="#161620"/></linearGradient>
+  <linearGradient id="pink" x2=".12" y2="1"><stop stop-color="#ffbbcf"/><stop offset=".45" stop-color="#ff85ab"/><stop offset="1" stop-color="#f45687"/></linearGradient>
+  <filter id="lift" x="-40%" y="-50%" width="180%" height="220%"><feDropShadow dy="5" stdDeviation="4" flood-color="#550928" flood-opacity=".24"/></filter>
+  <path id="spark" d="M0-20C3-7 6-4 18 0 6 3 3 6 0 20-3 6-6 3-18 0-6-4-3-7 0-20" fill="#fff9ef"/>
+</defs>
+<path d="M159 207C226 228 247 177 228 158" stroke="#22222d" stroke-width="21" fill="none" stroke-linecap="round"/>
+<path d="M62 213Q49 175 81 126H170Q203 180 184 218Q164 240 80 227Z" fill="url(#ink)"/>
+<g transform="translate(-12 0) rotate(-6 128 113)"><g id="head">
+  <path d="M38 107Q40 83 48 72L49 33Q49 18 62 24L99 43Q126 37 155 43L194 23Q207 17 207 33L208 71Q220 91 219 115C218 153 183 167 128 167S32 151 38 107Z" fill="url(#ink)" stroke="#191923" stroke-width="4"/>
+  <path d="M53 62 54 34Q54 25 62 29L98 48Q122 42 154 47Q125 37 99 43L62 24Q49 19 50 34Z" fill="#fff" opacity=".18"/>
+  <g id="eyes" fill="#fffaf0">
+    <ellipse cx="93" cy="102" rx="17" ry="23"/><ellipse cx="161" cy="102" rx="17" ry="23"/>
+    <g fill="#171721"><ellipse cx="99" cy="100" rx="9" ry="15"/><ellipse cx="167" cy="100" rx="9" ry="15"/></g>
+  </g>
+  <path d="M121 118q6 8 12 0" fill="none" stroke="#fffaf0" stroke-width="4" stroke-linecap="round"/>
+  <path d="M181 41 196 33 196 60 188 57 181 66Z" fill="url(#pink)" stroke="#ffabc3" stroke-width="1.5"/>
+</g></g>
+<g transform="rotate(10 116 183)" filter="url(#lift)">
+  <rect x="69" y="143" width="97" height="84" rx="9" fill="#fffaef" stroke="#e4d9cf" stroke-width="2"/>
+  <rect x="76" y="150" width="83" height="60" rx="4" fill="url(#pink)"/>
+  <use href="#spark" transform="translate(117 180)"/>
+</g>
+<g id="paws" fill="url(#ink)" filter="url(#lift)">
+  <rect x="48" y="160" width="44" height="33" rx="17" transform="rotate(22 70 177)"/>
+  <rect x="142" y="165" width="49" height="34" rx="17" transform="rotate(-21 166 182)"/>
+  <ellipse cx="76" cy="224" rx="22" ry="16"/><ellipse cx="163" cy="224" rx="22" ry="16"/>
+</g>
+</svg>

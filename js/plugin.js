@@ -10,6 +10,7 @@
   const sound = window.ArtistLibraryFeedback.createPlayer({ storage: window.localStorage });
   const dissolve = window.ArtistLibraryDissolve;
   const tally = window.ArtistLibraryTally;
+  const mascot = window.ArtistLibraryMascot;
   // 与 inspector.js 共用同一个键，用于跨窗口传递"要看哪位画师"。
   const FOCUS_KEY = "eagle-artist-library-focus";
   const LIBRARY_VIEW_KEY = "artistProfile.libraryView";
@@ -42,7 +43,7 @@
     harvestSelected: new Set(),
     harvestDownloaded: new Set(),
     harvestQueue: null,
-    harvestFolderId: "",
+    libraryEpoch: 0,
     harvestDataVersion: 0,
     harvestSearchSession: 0,
     harvestCursor: null,
@@ -62,7 +63,7 @@
     auditGeneration: 0,
     profileCheck: null,
     profileCheckRun: null,
-    expandedUpdateGroupId: "",
+    openGroups: new Set(), unreadOnly: false,
     activeUpdateDetail: null,
     detailLoadingId: "",
     detailError: "",
@@ -73,7 +74,9 @@
 
   function bindDom() {
     for (const id of [
-      "pinButton", "addCurrentFolderButton", "refreshButton", "libraryName", "profileCount",
+      "jumpQueue", "inboxSummary", "unreadOnly", "rangeToggle", "rangePanel", "rangeSummary", "profileOverview",
+      "queuePanel", "queueToggle", "queueFilter", "queueProgress", "queueNoMatch",
+      "pinButton", "mascotButton", "mascotBubble", "windowMinimizeButton", "windowMaximizeButton", "windowCloseButton", "addCurrentFolderButton", "refreshButton", "libraryName", "profileCount",
       "libraryColumnCount",
       "libraryCardWidth", "libraryCardWidthValue", "displaySettingsResetButton",
       "searchInput", "navArtistCount", "navUnreadCount", "filterAllCount", "filterXCount",
@@ -84,9 +87,10 @@
       "updatesFlatButton", "updatesGroupedButton", "drawerLayer",
       "backgroundUpdateEnabled", "backgroundUpdateInterval", "backgroundUpdateRunNow", "backgroundUpdateSummary",
       "backgroundUpdateState", "backgroundUpdateDot",
+      "auditAvatars", "enrichRun", "avatarOffer", "avatarUse", "avatarCandidate", "avatarMessage", "avatarDismiss",
       "auditScope", "auditRunButton", "auditIntro", "auditStatus",
       "auditSummary", "auditGrid", "auditEmpty",
-      "closeDrawerButton", "profileForm", "drawerTitle",
+      "closeDrawerButton", "profileForm", "drawerTitle", "linkedFolders",
       "profileCheck", "profileCheckSummary", "profileCheckStatus", "profileCheckResults",
       "profileCheckButton", "profileCheckRetryButton",
       "avatarFromSelectionButton", "avatarFromFileButton", "avatarFromSourcesButton",
@@ -455,6 +459,7 @@
     dom.profileCount.textContent = items.length;
     dom.navArtistCount.textContent = items.length;
     dom.navUnreadCount.textContent = unread + pendingSuggestionCount();
+    refreshMascot();
     dom.filterAllCount.textContent = items.length;
     dom.filterXCount.textContent = xCount;
     dom.filterDanbooruCount.textContent = danbooruCount;
@@ -532,6 +537,7 @@
           `[data-count-for="${CSS.escape(profile.id)}"]`
         );
         if (node) node.textContent = core.formatItemCount(count);
+        if (state.draft?.id === profile.id) renderOverview();
         renderStats();
       } catch (_) {
         // 数不出来就留空，不影响其它信息。
@@ -583,9 +589,35 @@
     renderUpdates();
   }
 
+  function setFold(button, panel, open) {
+    button.setAttribute("aria-expanded", String(open));
+    panel.inert = !open;
+    panel.classList.toggle("is-open", open);
+  }
+
+  function visibleUpdate(update) {
+    return !state.unreadOnly || !update.seen;
+  }
+
   function toggleUpdateGroup(profileId) {
-    state.expandedUpdateGroupId = state.expandedUpdateGroupId === profileId ? "" : profileId;
-    renderUpdates();
+    const summary = dom.updateGrid.querySelector(`.update-group__summary[data-toggle-update-group="${CSS.escape(profileId)}"]`);
+    if (!summary) return;
+    const group = summary.closest(".update-group");
+    const panel = group.querySelector(".fold");
+    const open = !group.classList.contains("is-expanded");
+    if (open && !panel.querySelector(".update-card")) {
+      const entries = allUpdates().filter(row => row.profile.id === profileId && visibleUpdate(row.update));
+      panel.querySelector(".update-group__grid").innerHTML = entries.map(({profile, update}) => updateCardMarkup(profile, update)).join("");
+    }
+    if (open) state.openGroups.add(profileId);
+    else state.openGroups.delete(profileId);
+    group.classList.toggle("is-expanded", open);
+    setFold(summary, panel, open);
+    const strip = group.querySelector(".update-group__marquee");
+    if (strip) {
+      strip.setAttribute("aria-expanded", String(open));
+      strip.setAttribute("aria-label", (open ? "收起" : "展开") + summary.innerText);
+    }
   }
 
   function updateAspectRatio(update) {
@@ -603,7 +635,8 @@
     const loop = previews.concat(previews);
     const profileId = core.escapeHtml(profile.id);
     return `<button class="update-group__marquee" type="button" data-toggle-update-group="${profileId}"
-      aria-label="展开 ${core.escapeHtml(profile.displayName || "创作者")} 的 ${updates.length} 条新收录">
+      aria-expanded="${state.openGroups.has(profile.id)}"
+      aria-label="${state.openGroups.has(profile.id) ? "收起" : "展开"} ${core.escapeHtml(profile.displayName || "创作者")} 的 ${updates.length} 条新收录">
       <span class="update-group__marquee-track">${loop.map((update) =>
         `<span class="update-group__marquee-item"><img alt="" loading="lazy" referrerpolicy="no-referrer"
           src="${core.escapeHtml(update.previewUrl)}" data-preview-src="${core.escapeHtml(update.previewUrl)}"></span>`
@@ -657,7 +690,9 @@
   }
 
   function renderUpdates() {
-    const entries = allUpdates();
+    const all = allUpdates();
+    const entries = all.filter(({update}) => visibleUpdate(update));
+    dom.inboxSummary.textContent = `${new Set(all.map(row => row.profile.id)).size} 位画师　·　${all.length} 件作品　·　${all.filter(row => !row.update.seen).length} 条未读`;
     const layout = updateView();
     dom.updatesFlatButton.classList.toggle("is-active", layout === "flat");
     dom.updatesGroupedButton.classList.toggle("is-active", layout === "grouped");
@@ -678,7 +713,7 @@
       dom.updateGrid.innerHTML = Array.from(groups.values()).map(({ profile, updates }) => {
         const unread = updates.filter((update) => !update.seen).length;
         const unsaved = updates.filter((update) => !update.savedToEagle).length;
-        const isExpanded = state.expandedUpdateGroupId === profile.id;
+        const isExpanded = state.openGroups.has(profile.id);
         const newest = updates[0];
         const marquee = updateMarqueeMarkup(profile, updates);
         const profileId = core.escapeHtml(profile.id);
@@ -689,21 +724,21 @@
                 ${avatarMarkup(profile, "avatar--small")}
                 <span class="update-group__identity">
                   <strong>${core.escapeHtml(profile.displayName || "未命名创作者")}</strong>
-                  <span>${updates.length} 条新收录${unread ? ` · ${unread} 条未读` : ""}</span>
+                  <span>${updates.length} 件${unread ? ` · <b>${unread} 未读</b>` : ""}</span>
                 </span>
                 <span class="update-group__latest">最新 ${core.escapeHtml(core.formatDate(newest.indexedAt))}</span>
-                <span class="update-group__disclosure" aria-hidden="true">${isExpanded ? "收起" : "查看"}</span>
+                <i class="fold-arrow" aria-hidden="true"></i>
               </button>
-              ${isExpanded ? "" : marquee}
+              ${marquee || `<span></span>`}
               <div class="update-group__actions">
                 ${unsaved ? `<button class="button button--secondary button--compact" type="button" data-save-update-group="${profileId}">保存 ${unsaved} 项</button>` : "<span class=\"update-group__saved\">已全部入库</span>"}
                 <button class="text-button" type="button" data-profile-id="${profileId}" data-edit-profile>档案</button>
               </div>
             </header>
-            ${isExpanded ? `<div class="update-group__content">
+            <div class="fold${isExpanded ? " is-open" : ""}" ${isExpanded ? "" : "inert"}><div><div class="update-group__content">
               <div class="update-group__content-head"><span>点击作品查看标签、来源与单项操作</span><span>${unsaved ? `${unsaved} 项未入库` : "本组已入库"}</span></div>
-              <div class="update-group__grid">${updates.map((update) => updateCardMarkup(profile, update)).join("")}</div>
-            </div>` : ""}
+              <div class="update-group__grid">${isExpanded ? updates.map((update) => updateCardMarkup(profile, update)).join("") : ""}</div>
+            </div></div></div>
           </section>`;
       }).join("");
     }
@@ -711,7 +746,7 @@
     dom.markAllReadButton.disabled = !entries.some(({ update }) => !update.seen);
     const unsaved = entries.filter(({ update }) => !update.savedToEagle).length;
     dom.saveAllUpdatesButton.disabled = !unsaved;
-    dom.saveAllUpdatesButton.textContent = unsaved ? `保存全部未入库（${unsaved}）` : "保存全部未入库";
+    dom.saveAllUpdatesButton.textContent = unsaved ? `保存${state.unreadOnly ? "未读" : "全部"}未入库（${unsaved}）` : "保存全部未入库";
     renderBackgroundUpdates();
     renderStats();
   }
@@ -761,6 +796,7 @@
       : "应用";
     return `
       <div class="audit-suggestion">
+        ${suggestion.kind === "avatar" ? `<img class="audit-face" loading="lazy" alt="头像预览" src="${core.escapeHtml(suggestion.value)}">` : ""}
         <div class="audit-suggestion__copy">
           <strong>${core.escapeHtml(suggestion.label)}</strong>
           <span>${core.escapeHtml(suggestion.evidence)}</span>
@@ -804,6 +840,7 @@
     const summary = auditor.summarize(results);
     const unread = profiles().reduce((sum, profile) => sum + unreadUpdates(profile), 0);
     dom.navUnreadCount.textContent = unread + summary.suggestions;
+    refreshMascot();
     dom.auditGrid.innerHTML = results.map(auditResultMarkup).join("");
     dom.auditEmpty.hidden = state.auditRunning || results.length > 0;
     dom.auditSummary.hidden = !results.length;
@@ -811,6 +848,8 @@
       ? `<span><b>${summary.profiles}</b> 位已扫描</span><span><b>${summary.scannedItems}</b> 张素材取样</span><span><b>${summary.suggestions}</b> 条可确认建议</span><span><b>${summary.gaps}</b> 项仍缺证据</span>`
       : "";
     dom.auditRunButton.disabled = state.auditRunning;
+    dom.auditAvatars.disabled = dom.auditScope.disabled = state.auditRunning;
+    dom.enrichRun.textContent = state.auditRunning ? "停止扫描" : "智能补全";
     dom.auditRunButton.textContent = state.auditRunning ? "正在检查…" : "检查档案";
   }
 
@@ -985,21 +1024,57 @@
     paintSoundButton();
   }
 
+  function detachHarvest() {
+    dismissAvatar();
+    publicFaces.clear();
+    cancelAudit();
+    state.libraryEpoch += 1;
+    state.openGroups.clear();
+    const previous = state.harvestQueue;
+    state.harvestQueue = null;
+    previous?.cancel();
+    state.harvestDownloaded.clear();
+    state.harvestSearchSession += 1;
+    state.harvestCursor = null;
+    state.harvestSelected.clear();
+    setHarvestCandidates([]);
+    closeLightbox();
+    closeUpdateDetail();
+    dom.harvestSearchButton.disabled = false;
+    dom.harvestSearchButton.textContent = "查找可采集作品";
+    dom.harvestFolder.replaceChildren();
+    dom.harvestQueueList.replaceChildren();
+    dom.harvestCancelButton.hidden = true;
+    renderHarvestQueue();
+    renderHarvestCandidates();
+    setHarvestStatus("");
+    refreshMascot();
+  }
+
   async function loadContext() {
     const generation = state.contextGeneration + 1;
     state.contextGeneration = generation;
     window.clearTimeout(state.backgroundTimer);
     state.backgroundTimer = 0;
-    state.library = await eagle.library.info();
-    const loaded = storeApi.loadWithStatus(eagle, window.localStorage, state.library);
-    state.store = loaded.store;
-    // getAll() 给的是树，必须摊平，否则只能看到顶层文件夹。
+    const library = await eagle.library.info();
+    if (generation !== state.contextGeneration) return;
+    const switched = state.library && storeApi.libraryKey(state.library.path) !== storeApi.libraryKey(library.path);
+    if (switched) detachHarvest();
     const folderTree = await eagle.folder.getAll();
+    if (generation !== state.contextGeneration) return;
+    state.library = library;
+    const loaded = storeApi.loadWithStatus(eagle, window.localStorage, library);
+    state.store = loaded.store;
     state.folders = core.flattenFolders(folderTree);
     state.folderDepths = core.folderDepths(folderTree);
+    cancelAudit();
     state.auditResults = [];
     state.profileCheck = null;
     state.profileCheckRun = null;
+    if (state.view === "harvest") {
+      renderHarvestFolders();
+      renderHarvestPresets();
+    }
     dom.libraryName.textContent = state.library.name || "当前资源库";
     // 这里不再顺手写盘。加载本身不产生新数据，
     // 每次 onPluginShow 都覆盖一次档案文件只会平白增加损坏机会。
@@ -1102,6 +1177,7 @@
 
   async function openProfile(profile) {
     if (!(await confirmDiscard())) return;
+    state.draftEpoch = state.libraryEpoch;
     state.activeProfile = core.createProfile(profile);
     state.draft = cloneProfile(state.activeProfile);
     state.themeDraft = cloneCardTheme(storeApi.getCardTheme(state.store, state.library.path));
@@ -1111,7 +1187,10 @@
     state.profileCheck = null;
     state.profileCheckRun = null;
     renderLibrary();
-    state.activeFolder = await resolveFolder(state.draft.primaryFolderId);
+    const opening = state.draft;
+    const folder = await resolveFolder(opening.primaryFolderId);
+    if (opening !== state.draft || state.draftEpoch !== state.libraryEpoch) return;
+    state.activeFolder = folder;
     state.danbooruCandidates = [];
     state.dirty = false;
     // 这三个是"暂存输入框"，不属于任何画师的档案数据。
@@ -1119,11 +1198,13 @@
     resetScratchInputs();
     renderDrawer();
     dom.drawerLayer.hidden = false;
+    dom.drawerLayer.classList.remove("is-closing");
     dom.drawerLayer.classList.add("is-opening");
     requestAnimationFrame(() => requestAnimationFrame(() => dom.drawerLayer.classList.remove("is-opening")));
     loadCardPreviews([state.draft]);
     dom.profileForm.scrollTop = 0;
     dom.closeDrawerButton.focus({ preventScroll: true });
+    offerAvatar();
   }
 
   // 别名输入、Danbooru 查询、X 链接三个框只是临时输入区，
@@ -1202,7 +1283,7 @@
     });
   }
 
-  function rawFetchImageAsDataUrl(url) {
+  function rawFetchImageAsDataUrl(url, avatarOnly = false) {
     return new Promise((resolve) => {
       try {
         const https = require("https");
@@ -1213,11 +1294,24 @@
             return;
           }
           const chunks = [];
-          response.on("data", (chunk) => chunks.push(chunk));
+          let bytes = 0;
+          if (avatarOnly && !/^image\/(jpeg|png|webp|gif|avif)\b/i.test(response.headers["content-type"] || "")) {
+            response.destroy();
+            return resolve("");
+          }
+          response.on("error", () => resolve(""));
+          response.on("data", chunk => {
+            bytes += chunk.length;
+            if (avatarOnly && bytes > 5 * 1024 * 1024) {
+              response.destroy();
+              return resolve("");
+            }
+            chunks.push(chunk);
+          });
           response.on("end", () => {
             const type = response.headers["content-type"] || "image/jpeg";
             const dataUrl = `data:${type};base64,${Buffer.concat(chunks).toString("base64")}`;
-            previewDataUrls.set(url, dataUrl);
+            if (!avatarOnly) previewDataUrls.set(url, dataUrl);
             resolve(dataUrl);
           });
         });
@@ -1248,7 +1342,9 @@
       const value = raw ? JSON.parse(raw) : {};
       return {
         concurrency: Math.min(Math.max(Number(value.concurrency) || 1, 1), 5),
-        delayMs: Math.max(Number(value.delayMs) != null ? Number(value.delayMs) : 500, 0)
+        // 没存过时 Number(undefined) 是 NaN 而不是 null：必须用 isFinite 判断，
+        // 否则间隔变成 NaN，下载之间完全不等待。
+        delayMs: Math.max(Number.isFinite(Number(value.delayMs)) && value.delayMs != null ? Number(value.delayMs) : 500, 0)
       };
     } catch (_) {
       return { concurrency: 1, delayMs: 500 };
@@ -1405,7 +1501,7 @@
         const picked = harvest.selectNewCandidates(page, cursor.known);
         for (const entry of picked) cursor.known.add(entry.id);
         fresh.push(...picked);
-        if (page.length < 20) cursor.exhausted = true;
+        if (page.length < Math.min(200, cursor.batchSize)) cursor.exhausted = true;
       }
       if (fresh.length) appendHarvestCandidates(fresh);
       const total = state.harvestCandidates.length;
@@ -1439,7 +1535,9 @@
     if (!list.length) return;
     const chosen = list.filter((entry) => state.harvestSelected.has(entry.id));
     const summary = harvest.summarize(chosen);
-    dom.harvestCandidateMeta.textContent = `已选 ${summary.count} / ${list.length} 条 · 约 ${harvest.formatBytes(summary.totalBytes) || "未知体积"}`;
+    dom.harvestCandidateMeta.textContent = summary.count
+      ? `已选 ${summary.count} / ${list.length} 件` + (summary.totalBytes ? " · 约 " + harvest.formatBytes(summary.totalBytes) : "")
+      : `${list.length} 件 · 点击图片预览`;
     dom.harvestToggleAll.textContent = chosen.length === list.length ? "取消全选" : "全选";
     dom.harvestDownloadButton.disabled = chosen.length === 0;
     dom.harvestDownloadButton.textContent = chosen.length ? `下载选中 ${chosen.length} 条` : "下载选中";
@@ -1566,7 +1664,7 @@
         <button class="harvest-card__meta" type="button" data-pick-id="${id}" title="点击切换选中">
           <strong>#${id}</strong>
           <span>${entry.width}×${entry.height} · ${core.escapeHtml(harvest.formatBytes(entry.fileSize) || entry.ext)}</span>
-          <span>score ${entry.score} · ${core.escapeHtml(entry.rating || "-")}</span>
+          <span>★ ${entry.score} · ${core.escapeHtml(entry.rating || "-")}</span>
         </button>
       </div>`;
   }
@@ -1736,15 +1834,22 @@
   function ensureHarvestQueue() {
     if (state.harvestQueue) return state.harvestQueue;
     const prefs = harvestPrefs();
-    state.harvestQueue = harvest.createDownloadQueue({
+    let failuresAtStart = null;
+    let savedInBatch = false;
+    const libraryKey = storeApi.libraryKey(state.library.path);
+    const queue = harvest.createDownloadQueue({
       concurrency: prefs.concurrency,
       delayMs: prefs.delayMs,
-      download: async (candidate) => {
+      download: async (candidate, folderId) => {
         // 候选列表只携带 post 数据；真正保存前补作者原文，确保 Eagle 注释完整。
         const complete = candidate.detailsLoaded
           ? candidate
           : harvest.withArtistCommentary(candidate, await connectors.fetchArtistCommentary(candidate.id));
-        const payload = harvest.buildEaglePayload(complete, state.harvestFolderId);
+        const current = await eagle.library.info();
+        if (queue !== state.harvestQueue || !folderId || storeApi.libraryKey(current.path) !== libraryKey) {
+          throw new Error("采集目标已失效，已停止写入。");
+        }
+        const payload = harvest.buildEaglePayload(complete, folderId);
         await eagle.item.addFromURL(payload.url, {
           name: payload.name,
           website: payload.website,
@@ -1752,17 +1857,38 @@
           folders: payload.folders,
           tags: payload.tags
         });
+        if (queue !== state.harvestQueue) return;
         state.harvestDownloaded.add(candidate.id);
+        savedInBatch = true;
       },
-      onChange: renderHarvestQueue
+      onChange(view) {
+        if (queue !== state.harvestQueue) return;
+        renderHarvestQueue(view);
+        // 只响应批次的开始与结束；清理历史记录、重复快照都不触发庆祝。
+        if (view.active && failuresAtStart === null) {
+          failuresAtStart = view.counts.failed;
+          refreshMascot();
+        } else if (!view.active && failuresAtStart !== null) {
+          if (view.counts.failed > failuresAtStart) flashMascot("oops");
+          else if (savedInBatch) flashMascot("stored");
+          else refreshMascot();
+          failuresAtStart = null;
+          savedInBatch = false;
+        }
+      }
     });
-    return state.harvestQueue;
+    state.harvestQueue = queue;
+    return queue;
   }
 
   function renderHarvestQueue(snapshot) {
     const view = snapshot || (state.harvestQueue ? state.harvestQueue.snapshot() : null);
     if (!view || !view.total) {
       dom.harvestQueueSection.hidden = true;
+      dom.jumpQueue.hidden = true;
+      dom.harvestQueueList.replaceChildren();
+      dom.queueFilter.value = "all";
+      dom.harvestEmpty.hidden = state.harvestCandidates.length > 0;
       dom.navQueueCount.textContent = "0";
       return;
     }
@@ -1771,20 +1897,54 @@
     const { counts } = view;
     const pending = counts.pending + counts.running;
     dom.navQueueCount.textContent = String(pending);
-    dom.harvestQueueMeta.textContent =
-      `完成 ${counts.done} · 失败 ${counts.failed} · 等待 ${counts.pending}` +
-      (counts.canceled ? ` · 已取消 ${counts.canceled}` : "");
+    dom.jumpQueue.hidden = false;
+    dom.jumpQueue.textContent = pending ? `队列 · ${pending} ↑` : counts.failed ? `${counts.failed} 失败 ↑` : "查看队列 ↑";
+    const finished = counts.done + counts.failed + counts.canceled;
+    dom.harvestQueueMeta.textContent = [
+      `已入库 ${counts.done} / ${view.total}`, counts.running && `${counts.running} 下载中`,
+      counts.pending && `${counts.pending} 等待`, counts.failed && `${counts.failed} 失败`,
+      counts.canceled && `${counts.canceled} 取消`
+    ].filter(Boolean).join("　");
+    dom.queueProgress.style.transform = `scaleX(${Math.max(.001, finished / view.total)})`;
+    dom.queueProgress.style.opacity = finished ? "1" : "0";
+    dom.queueProgress.parentElement.setAttribute("aria-valuemax", String(view.total));
+    dom.queueProgress.parentElement.setAttribute("aria-valuenow", String(finished));
+    dom.harvestQueueSection.classList.toggle("has-failures", Boolean(counts.failed || counts.canceled));
     dom.harvestCancelButton.hidden = !view.active;
-    dom.harvestRetryButton.hidden = counts.failed + counts.canceled === 0;
-    const labels = { pending: "等待", running: "下载中", done: "完成", failed: "失败", canceled: "已取消" };
-    dom.harvestQueueList.innerHTML = view.entries.map((entry) => `
-      <div class="harvest-queue__row is-${entry.status}">
-        <span class="harvest-queue__id">#${core.escapeHtml(entry.candidate.id)}</span>
-        <span class="harvest-queue__name">${core.escapeHtml(entry.candidate.fileName)}</span>
-        <span class="harvest-queue__state">${labels[entry.status]}</span>
-        <span class="harvest-queue__error">${core.escapeHtml(entry.error || "")}</span>
-      </div>
-    `).join("");
+    dom.harvestRetryButton.hidden = view.active || !(counts.failed + counts.canceled);
+    dom.harvestClearButton.hidden = !counts.done;
+    const labels = { pending: "等待", running: "下载中", done: "已入库", failed: "失败", canceled: "已取消" };
+    const rows = new Map(Array.from(dom.harvestQueueList.children, row => [row.dataset.job, row]));
+    const filter = dom.queueFilter.value;
+    let shown = 0;
+    for (const { candidate, folderId, status, error } of view.entries) {
+      const key = String(candidate.id);
+      let row = rows.get(key);
+      if (!row) {
+        row = document.createElement("div");
+        row.dataset.job = key;
+        const src = candidate.previewUrl || candidate.sampleUrl;
+        row.innerHTML = `<div class="job-art">${src ? `<img loading="lazy" referrerpolicy="no-referrer" alt="" src="${core.escapeHtml(src)}">` : "↓"}</div>
+          <div class="job-copy"><strong class="harvest-queue__name"></strong>
+          <small>#${core.escapeHtml(key)}　→　${core.escapeHtml(folderById(folderId)?.name || folderId || "Eagle")}</small>
+          <span class="harvest-queue__error"></span></div><span class="harvest-queue__state"></span>`;
+        row.querySelector("strong").textContent = candidate.fileName;
+        row.title = candidate.fileName;
+        dom.harvestQueueList.append(row);
+      }
+      rows.delete(key);
+      if (row.dataset.status !== status) {
+        row.dataset.status = status;
+        row.className = "harvest-queue__row is-" + status;
+        row.querySelector(".harvest-queue__state").textContent = labels[status];
+        row.querySelector(".harvest-queue__error").textContent = error || "";
+      }
+      const category = status === "done" ? "done" : ["pending", "running"].includes(status) ? "active" : "failed";
+      row.hidden = filter !== "all" && category !== filter;
+      if (!row.hidden) shown++;
+    }
+    for (const stale of rows.values()) stale.remove();
+    dom.queueNoMatch.hidden = shown > 0;
   }
 
   // 单张与批量走同一条路径，区别只在传进来几条。
@@ -1795,10 +1955,9 @@
       setHarvestStatus("请先选择下载到哪个文件夹。", true);
       return;
     }
-    state.harvestFolderId = folderId;
     const queue = ensureHarvestQueue();
     queue.configure(harvestPrefs());
-    queue.add(entries);
+    queue.add(entries, folderId);
 
     // 已入队的从列表移除，避免重复提交。这里**只摘掉对应的 DOM 节点**，
     // 不重建整个网格 —— 重建会让剩余所有缩略图重新加载一遍。
@@ -1817,6 +1976,11 @@
     const folder = folderById(folderId);
     setHarvestStatus(`已加入下载队列：${entries.length} 条 → ${folder ? folder.name : "所选文件夹"}`);
     const result = await queue.start();
+    if (queue !== state.harvestQueue || result.active) return;
+    if (result.counts.canceled) {
+      setHarvestStatus(`已取消 ${result.counts.canceled} 条，已完成 ${result.counts.done} 条，失败 ${result.counts.failed} 条。`, result.counts.failed > 0);
+      return;
+    }
     setHarvestStatus(result.counts.failed
       ? `下载结束：成功 ${result.counts.done} 条，失败 ${result.counts.failed} 条，可在队列中重试。`
       : `下载完成：${result.counts.done} 条已入库。`, result.counts.failed > 0);
@@ -2043,9 +2207,9 @@
     });
     dom.cardStylePreview.classList.toggle("is-theme-editing", mode === "theme");
     dom.cardEditorHint.textContent = mode === "background"
-      ? "拖动画面调整取景，滚轮缩放；“完整显示”不会裁掉原图。"
+      ? "拖动作品窗调整取景，滚轮缩放；“完整显示”不会裁掉原图。"
       : mode === "avatar"
-        ? "头像设置已合并到卡片：也可以直接点击卡片左上头像。"
+        ? "头像设置已合并到卡片：也可以直接点击卡片上的头像。"
         : "渐变与背景透明度属于 Library 全局主题，修改会同步到全部卡片。";
   }
 
@@ -2058,6 +2222,7 @@
   }
 
   function renderCardAppearancePreview() {
+    renderOverview();
     if (!state.draft) return;
     const appearance = core.normalizeCardAppearance(state.draft.cardAppearance);
     const automaticPreview = previewCache.get(state.draft.id) || "";
@@ -2286,6 +2451,28 @@
     `).join("");
   }
 
+  function renderOverview() {
+    const draft = state.draft;
+    if (!draft) return;
+    const cover = cardImageSource(draft, previewCache.get(draft.id));
+    const extras = draft.folderIds.filter(id => id !== draft.primaryFolderId);
+    dom.linkedFolders.hidden = !extras.length;
+    dom.linkedFolders.innerHTML = "附加文件夹" + extras.map(id =>
+      `<button type="button" title="仅解除关联，不移动文件" data-unlink-folder="${core.escapeHtml(id)}">${core.escapeHtml(folderById(id)?.name || id)} ×</button>`).join("");
+    const total = countCache.get(draft.id);
+    const facts = [total == null ? "" : core.formatItemCount(total),
+      draft.identities.length + " 个来源", unreadUpdates(draft) + " 条未读"].filter(Boolean);
+    const folder = state.activeFolder?.name || "未关联文件夹";
+    const html = `${avatarMarkup(draft)}
+      <div class="overview-copy"><strong>${core.escapeHtml(folder)}</strong>
+      <span>${core.escapeHtml(facts.join("　·　"))}</span></div>
+      ${cover ? `<img class="overview-cover" alt="代表作" src="${core.escapeHtml(cover)}">` : ""}`;
+    if (dom.profileOverview._markup !== html) {
+      dom.profileOverview.innerHTML = html;
+      dom.profileOverview._markup = html;
+    }
+  }
+
   function renderDrawer() {
     const draft = state.draft;
     if (!draft) return;
@@ -2422,8 +2609,15 @@
       showToast(`${state.invalidIdentityLabels.join("、")} 的链接格式不正确，请检查后再保存。`, true);
       return null;
     }
+    if (state.libraryEpoch !== state.draftEpoch ||
+        draft.folderIds.some(id => !state.activeProfile.folderIds.includes(id) &&
+          profiles().some(other => other.id !== draft.id && other.folderIds.includes(id)))) {
+      showToast("资源库或关联关系已改变，请重新打开档案。", true);
+      return null;
+    }
     const latest = storedProfile(draft.id);
     const merged = latest ? core.mergeProfileRuntime(draft, latest) : draft;
+    if (latest && latest.folderIds.join() !== merged.folderIds.join()) countCache.delete(draft.id);
     const saved = storeApi.setProfile(state.store, state.library, merged);
     storeApi.setCardTheme(state.store, state.library, state.themeDraft);
     if (!persistStore("档案数据保存失败。")) return null;
@@ -2432,6 +2626,7 @@
       await state.activeFolder.save();
     }
     state.activeProfile = saved;
+    dismissAvatar();
     state.draft = cloneProfile(saved);
     state.themeDraft = cloneCardTheme(storeApi.getCardTheme(state.store, state.library.path));
     state.dirty = false;
@@ -2447,10 +2642,13 @@
   }
 
   async function closeDrawer() {
+    if (dom.drawerLayer.classList.contains("is-closing")) return;
     if (!(await confirmDiscard())) return;
     state.dirty = false;
+    dismissAvatar();
     dom.drawerLayer.classList.add("is-closing");
     window.setTimeout(() => {
+      if (!dom.drawerLayer.classList.contains("is-closing")) return;
       dom.drawerLayer.hidden = true;
       dom.drawerLayer.classList.remove("is-closing");
       state.activeProfile = null;
@@ -2460,7 +2658,7 @@
       state.profileCheck = null;
       state.profileCheckRun = null;
       renderLibrary();
-    }, 270);
+    }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260);
   }
 
   function addAlias() {
@@ -2501,6 +2699,7 @@
 
   function removeIdentity(platform) {
     state.draft.identities = state.draft.identities.filter((identity) => identity.platform !== platform);
+    offerAvatar();
     setDirty(true);
     renderXConnection();
     renderDanbooruConnection();
@@ -2522,6 +2721,7 @@
       provenance: "user"
     }));
     renderXConnection();
+    offerAvatar();
   }
 
   function setDanbooruSearchState(message, isError) {
@@ -2565,8 +2765,11 @@
     if (!candidate) return;
     dom.danbooruResults.setAttribute("aria-busy", "true");
     try {
+      const draft = state.draft;
       const detail = await connectors.getArtist(candidate.externalId);
+      if (draft !== state.draft) return;
       setIdentity(connectors.createDanbooruIdentity(detail));
+      offerAvatar();
       state.danbooruCandidates = [];
       renderDanbooruConnection();
       showToast(`已绑定 Danbooru：${detail.canonicalName}。保存档案后生效。`);
@@ -2605,6 +2808,7 @@
         showToast(newCount
           ? `发现 ${newCount} 条 Danbooru 新收录，已放入更新收件箱。`
           : "检查完成，没有发现新的 Danbooru 收录。");
+        if (newCount) flashMascot("found");
       }
     } catch (error) {
       const failedIdentity = core.normalizeIdentity({ ...identity, lastCheckedAt: Date.now(), lastError: error.message });
@@ -2680,11 +2884,13 @@
       `.artist-card[data-profile-id="${CSS.escape(profileId)}"]`);
 
     cardOf()?.classList.add("is-checking");
+    refreshMascot();
     let result;
     try {
       result = await checkProfileUpdatesForProfile(profile, {});
     } finally {
       cardOf()?.classList.remove("is-checking");
+      refreshMascot();
     }
     if (result.status === "unavailable" || result.status === "error") {
       cardOf()?.classList.add("is-result-error");
@@ -2703,7 +2909,7 @@
     }
     showToast(result.newCount
       ? `${profile.displayName}：发现 ${result.newCount} 条新收录，已放入待处理。`
-      : `${profile.displayName}：没有新的 Danbooru 收录。`, false, result.newCount ? "success" : "notice");
+      : `${profile.displayName}：没有新的 Danbooru 收录。`, false, result.newCount ? "success" : "notice", result.newCount ? "found" : "");
     return result;
   }
 
@@ -2768,7 +2974,7 @@
       await eagle.notification.show({
         title: "画师 Library 有新收录",
         body: `发现 ${result.newCount} 条新线索，已放入更新收件箱。`,
-        icon: "logo.png",
+        icon: "design/motuan-01/icon.png",
         mute: false,
         duration: 6000
       });
@@ -2789,7 +2995,9 @@
         showToast(result.newCount
           ? `检查 ${result.checked} 位，发现 ${result.newCount} 条新线索。`
           : `检查 ${result.checked} 位，没有发现新线索${result.failed ? `；${result.failed} 位检查失败` : ""}。`,
-        false, result.newCount ? "success" : "notice");
+        false, result.newCount ? "success" : "notice", result.newCount ? "found" : "");
+      } else if (result.newCount && dom.mascotButton.dataset.mood !== "sleepy") {
+        flashMascot("found");
       }
       return result;
     } finally {
@@ -2846,19 +3054,19 @@
     dom.auditStatus.classList.toggle("is-error", Boolean(isError));
   }
 
-  async function readProfileAudit(profileInput) {
+  async function readProfileAudit(profileInput, matches = auditor.matchFolders(profiles(), state.folders)) {
     const profile = core.createProfile(profileInput);
     const folders = profile.folderIds.map(folderById).filter(Boolean);
     if (!profile.folderIds.length) {
       return {
-        result: auditor.auditProfile(profile, folders, []),
+        result: auditor.auditProfile(profile, folders, [], matches),
         error: "这位创作者还没有关联 Eagle 文件夹。"
       };
     }
     try {
       const found = await eagle.item.get({ folders: profile.folderIds, limit: 120 });
       const items = Array.isArray(found) ? found : [];
-      return { result: auditor.auditProfile(profile, folders, items), error: "" };
+      return { result: auditor.auditProfile(profile, folders, items, matches), error: "" };
     } catch (error) {
       return {
         result: null,
@@ -2965,6 +3173,11 @@
     }
   }
 
+  function cancelAudit() {
+    state.auditGeneration++;
+    state.auditRunning = false;
+  }
+
   async function runGalleryAudit() {
     if (state.auditRunning) return;
     const generation = state.auditGeneration + 1;
@@ -2973,6 +3186,7 @@
     state.auditResults = [];
     renderAudit();
     const all = profiles();
+    const online = dom.auditAvatars.checked;
     const list = dom.auditScope.value === "all"
       ? all
       : all.filter((profile) => core.matchProfile(profile, dom.searchInput.value)).filter(profileMatchesFilter);
@@ -2983,12 +3197,28 @@
       return;
     }
     try {
+      const matches = auditor.matchFolders(all, state.folders);
       for (let index = 0; index < list.length; index += 1) {
         if (generation !== state.auditGeneration) return;
         const profile = list[index];
         setAuditStatus(`正在扫描 ${index + 1} / ${list.length}：${profile.displayName || "未命名创作者"}…`);
-        const local = await readProfileAudit(profile);
-        const result = local.result || auditor.auditProfile(profile, [], []);
+        const local = await readProfileAudit(profile, matches);
+        if (generation !== state.auditGeneration) return;
+        const result = local.result || auditor.auditProfile(profile, [], [], matches);
+        if (online && !profile.avatar && auditor.publicSources(profile).length) {
+          const face = await findPublicFace(profile, () => generation === state.auditGeneration);
+          if (generation !== state.auditGeneration) return;
+          if (face) {
+            const id = "public-avatar:" + face.source;
+            if (!profile.ignoredSuggestions.includes(id)) {
+              result.suggestions.unshift({id, kind:"avatar", value:face.dataUrl, face,
+                label:"采用公开头像", evidence:face.source});
+              result.gaps = result.gaps.filter(gap => gap.kind !== "avatar");
+            }
+          } else {
+            result.gaps.push({ kind:"avatar", label:"无法获取公开头像，可能需要登录或网络不可用" });
+          }
+        }
         if (local.error) {
           result.readError = local.error;
           result.gaps = [...result.gaps, { kind: "read-error", label: `图库读取失败：${local.error}` }];
@@ -3009,7 +3239,7 @@
   }
 
   function auditResultForProfile(profileId) {
-    if (state.profileCheck && state.profileCheck.profileId === profileId && state.profileCheck.local) {
+    if (!dom.drawerLayer.hidden && state.profileCheck && state.profileCheck.profileId === profileId && state.profileCheck.local) {
       return state.profileCheck.local;
     }
     return state.auditResults.find((entry) => entry.profileId === profileId) || null;
@@ -3023,7 +3253,7 @@
       results.push(state.profileCheck.local);
     }
     for (const result of results) {
-      result.suggestions = result.suggestions.filter((entry) => entry.id !== suggestionId);
+      result.suggestions = result.suggestions.filter(entry => entry.id !== suggestionId && !(kind === "avatar" && entry.kind === "avatar"));
       if (kind === "identity") result.gaps = result.gaps.filter((entry) => entry.kind !== "identity");
       if (kind === "avatar") result.gaps = result.gaps.filter((entry) => entry.kind !== "avatar");
     }
@@ -3049,7 +3279,7 @@
       storeApi.setProfile(state.store, state.library, next);
       if (!persistStore("忽略建议保存失败")) return;
     }
-    removeAuditSuggestion(profileId, suggestionId, suggestion.kind);
+    removeAuditSuggestion(profileId, suggestionId, "ignored");
     renderLibrary();
     renderAudit();
     if (state.draft && state.draft.id === profileId) renderProfileCheck();
@@ -3075,16 +3305,35 @@
       trigger.textContent = "处理中…";
     }
     try {
-      const inOpenDraft = Boolean(state.draft && state.draft.id === profileId);
-      let next = inOpenDraft ? core.createProfile(state.draft) : core.createProfile(profile);
-      if (suggestion.kind === "alias") {
+      const epoch = state.libraryEpoch;
+      const draft = state.draft;
+      const inOpenDraft = Boolean(draft && draft.id === profileId);
+      const avatarData = suggestion.kind === "avatar"
+        ? suggestion.face?.dataUrl || await loadImageAsAvatar(suggestion.value) : "";
+      if (epoch !== state.libraryEpoch || draft !== state.draft || !storedProfile(profileId)
+          || !trigger?.isConnected) return;
+      const next = core.createProfile(inOpenDraft ? collectDraftFromForm() : storedProfile(profileId));
+      if (suggestion.kind === "folder") {
+        const match = auditor.matchFolders(profiles(), state.folders).get(profileId);
+        if (!match?.some(item => item.id === suggestionId) || next.folderIds.includes(suggestion.value)) {
+          throw new Error("文件夹关联已变化，请重新检查。");
+        }
+        next.folderIds.push(suggestion.value);
+        countCache.delete(profileId);
+      } else if (suggestion.kind === "alias") {
         next.aliases = core.normalizeAliases([...next.aliases, suggestion.value]);
       } else if (suggestion.kind === "identity") {
+        if (suggestion.value.platform === "x" && core.identityForPlatform(next, "x")) {
+          throw new Error("已有 X 账号，请在档案中核对后修改。");
+        }
         next.identities = core.normalizeIdentities([...next.identities, suggestion.value]);
       } else if (suggestion.kind === "avatar") {
-        const dataUrl = await loadImageAsAvatar(suggestion.value);
-        next.avatar = core.normalizeAvatar({
-          type: "eagle-item", dataUrl, itemId: suggestion.itemId, updatedAt: Date.now()
+        if (next.avatar) throw new Error("档案已有头像，未覆盖。");
+        if (suggestion.face && !auditor.publicSources(next).some(s => s.profileUrl === suggestion.face.source)) {
+          throw new Error("来源已变化，请重新检查。");
+        }
+        next.avatar = core.normalizeAvatar(suggestion.face || {
+          type: "eagle-item", dataUrl: avatarData, itemId: suggestion.itemId, updatedAt: Date.now()
         });
       }
       if (inOpenDraft) {
@@ -3092,7 +3341,10 @@
         setDirty(true);
       } else {
         storeApi.setProfile(state.store, state.library, next);
-        if (!persistStore("补全建议保存失败")) return;
+        if (!persistStore("补全建议保存失败")) {
+          storeApi.setProfile(state.store, state.library, profile);
+          throw new Error("补全建议保存失败，请重试。");
+        }
       }
       removeAuditSuggestion(profileId, suggestionId, suggestion.kind);
       renderLibrary();
@@ -3100,6 +3352,7 @@
       if (state.draft && state.draft.id === profileId) {
         renderDrawer();
         renderProfileCheck();
+        offerAvatar();
       }
       showToast(inOpenDraft
         ? `${suggestion.label}已加入未保存修改。`
@@ -3291,7 +3544,10 @@
   function moveCardDrag(event) {
     const drag = state.cardDrag;
     if (!drag || drag.pointerId !== event.pointerId || !state.draft) return;
-    const bounds = dom.cardStylePreview.getBoundingClientRect();
+    // 位移百分比是相对作品窗自身的，所以用作品窗而不是整张卡来换算，
+    // 否则画面只会跟着指针走一半。
+    const frame = dom.cardStylePreview.querySelector(".artist-card__preview") || dom.cardStylePreview;
+    const bounds = frame.getBoundingClientRect();
     const deltaX = (event.clientX - drag.startX) / Math.max(1, bounds.width) * 100;
     const deltaY = (event.clientY - drag.startY) / Math.max(1, bounds.height) * 100;
     state.draft.cardAppearance = core.normalizeCardAppearance({
@@ -3314,6 +3570,8 @@
   }
 
   async function avatarFromSelection() {
+    dismissAvatar();
+    const ticket = avatarTicket;
     const selected = await eagle.item.getSelected();
     if (selected.length !== 1) {
       showToast("请在 Eagle 中只选中一张图片作为头像。", true);
@@ -3328,6 +3586,7 @@
     dom.avatarFromSelectionButton.disabled = true;
     try {
       const dataUrl = await loadImageAsAvatar(source);
+      if (ticket !== avatarTicket || !state.draft) return;
       state.draft.avatar = core.normalizeAvatar({
         type: "eagle-item",
         dataUrl,
@@ -3343,6 +3602,88 @@
     }
   }
 
+  let avatarTicket = 0;
+  let offeredAvatar = null;
+  const publicFaces = new Map();
+
+  function dismissAvatar() {
+    avatarTicket++;
+    offeredAvatar = null;
+    dom.avatarOffer.hidden = true;
+    dom.avatarUse.hidden = dom.avatarCandidate.hidden = true;
+    dom.avatarCandidate.removeAttribute("src");
+  }
+
+  async function findPublicFace(profile, valid) {
+    for (const source of auditor.publicSources(profile)) {
+      if (!valid()) break;
+      try {
+        const key = source.profileUrl;
+        const cached = publicFaces.get(key);
+        if (cached && cached.until > Date.now()) {
+          if (cached.face) return cached.face;
+          continue;
+        }
+        const url = await connectors.publicAvatar(source);
+        if (!valid()) return null;
+        const remote = typeof require === "function" ? await rawFetchImageAsDataUrl(url, true) : url;
+        if (!remote) throw new Error("无法下载头像");
+        const dataUrl = await loadImageAsAvatar(remote);
+        const face = { type:"remote", url, dataUrl, source:key, label:source.label };
+        publicFaces.set(key, {face, until: Date.now() + 1800000});
+        return face;
+      } catch (_) {
+        publicFaces.set(source.profileUrl, {until: Date.now() + 60000});
+      } finally {
+        if (publicFaces.size > 100) publicFaces.delete(publicFaces.keys().next().value);
+      }
+    }
+    return null;
+  }
+
+  async function offerAvatar() {
+    dismissAvatar();
+    const draft = state.draft;
+    if (!draft || draft.avatar) return;
+    const ticket = avatarTicket;
+    const epoch = state.libraryEpoch;
+    const valid = () => ticket === avatarTicket && epoch === state.libraryEpoch &&
+      state.draft === draft && !draft.avatar && !dom.drawerLayer.hidden;
+    const sources = auditor.publicSources(draft);
+    dom.avatarOffer.hidden = false;
+    dom.avatarMessage.textContent = sources.length ? "正在查找公开头像…" : "正在查找图库代表作…";
+    let face = await findPublicFace(draft, valid);
+    if (!valid()) return;
+    if (!face && draft.folderIds.length) {
+      try {
+        const [item] = await eagle.item.get({folders:draft.folderIds, limit:1});
+        const src = item?.thumbnailURL || item?.fileURL;
+        if (src && valid()) face = { type:"eagle-item", itemId:item.id, dataUrl:await loadImageAsAvatar(src) };
+      } catch (_) { /* 无代表图时保留手动入口 */ }
+    }
+    if (!valid()) return;
+    const reason = sources.length ? "未能获取公开头像，可能需登录。" : "";
+    if (!face) {
+      dom.avatarMessage.textContent = reason + "暂无候选，可在编辑外观中手动设置。";
+      return;
+    }
+    offeredAvatar = {draft, face, valid};
+    dom.avatarMessage.textContent = face.source ? "公开头像 · " + face.source : reason + "可用图库代表作作为头像。";
+    dom.avatarCandidate.src = face.dataUrl;
+    dom.avatarCandidate.hidden = dom.avatarUse.hidden = false;
+  }
+
+  function useOfferedAvatar() {
+    if (!offeredAvatar?.valid()) return dismissAvatar();
+    const {draft, face} = offeredAvatar;
+    if (face.source && !auditor.publicSources(draft).some(s => s.profileUrl === face.source)) return dismissAvatar();
+    draft.avatar = core.normalizeAvatar(face);
+    dismissAvatar();
+    renderCardAppearancePreview();
+    setDirty(true);
+    showToast("头像已加入草稿，保存后生效。");
+  }
+
   async function avatarFromSources() {
     if (!state.draft) return;
     const priority = { x: 0, weibo: 1, bilibili: 2, website: 3 };
@@ -3354,6 +3695,10 @@
       return;
     }
 
+    dismissAvatar();
+    const draft = state.draft;
+    const ticket = avatarTicket;
+    const epoch = state.libraryEpoch;
     dom.avatarFromSourcesButton.disabled = true;
     dom.avatarFromSourcesButton.textContent = "正在读取…";
     dom.avatarSourceState.textContent = "正在依次检查已连接来源的公开头像元数据…";
@@ -3365,6 +3710,7 @@
           const remoteData = await fetchImageAsDataUrl(candidate.url);
           if (!remoteData) throw new Error("头像图片无法下载。");
           const dataUrl = await loadImageAsAvatar(remoteData);
+          if (ticket !== avatarTicket || draft !== state.draft || epoch !== state.libraryEpoch) return;
           state.draft.avatar = core.normalizeAvatar({
             type: "remote",
             dataUrl,
@@ -3381,6 +3727,7 @@
           lastError = error;
         }
       }
+      if (ticket !== avatarTicket || draft !== state.draft) return;
       dom.avatarSourceState.textContent = lastError?.message
         || "没有来源公开可用头像。X、微博登录页需要由 EagleDrop 读取。";
     } finally {
@@ -3390,10 +3737,13 @@
   }
 
   async function avatarFromFile(file) {
+    dismissAvatar();
+    const ticket = avatarTicket;
     if (!file || !file.type.startsWith("image/")) return;
     const objectUrl = URL.createObjectURL(file);
     try {
       const dataUrl = await loadImageAsAvatar(objectUrl);
+      if (ticket !== avatarTicket || !state.draft) return;
       state.draft.avatar = core.normalizeAvatar({ type: "data", dataUrl, updatedAt: Date.now() });
       renderCardAppearancePreview();
       setDirty(true);
@@ -3432,6 +3782,9 @@
   }
 
   async function saveUpdatesToEagle(profileId, updateIds, trigger, options) {
+    const epoch = state.libraryEpoch;
+    const origin = storeApi.libraryKey(state.library.path);
+    const interrupted = () => new Error("资源库已切换，已停止保存。");
     const profile = profiles().find((entry) => entry.id === profileId);
     const config = options || {};
     const wanted = new Set(Array.isArray(updateIds) ? updateIds : [updateIds]);
@@ -3453,6 +3806,7 @@
       const known = await knownIdsForFolder(folderId);
       let next = core.createProfile(profile);
       for (let index = 0; index < updates.length; index += 1) {
+        if (epoch !== state.libraryEpoch) throw interrupted();
         let update = updates[index];
         if (trigger && updates.length > 1) trigger.textContent = `正在保存 ${index + 1} / ${updates.length}…`;
         try {
@@ -3475,6 +3829,8 @@
           if (known.has(candidate.id)) {
             outcome.existing += 1;
           } else {
+            const current = await eagle.library.info();
+            if (epoch !== state.libraryEpoch || storeApi.libraryKey(current.path) !== origin) throw interrupted();
             const payload = harvest.buildEaglePayload(candidate, folderId);
             await eagle.item.addFromURL(payload.url, {
               name: payload.name,
@@ -3483,6 +3839,7 @@
               folders: payload.folders,
               tags: payload.tags
             });
+            if (epoch !== state.libraryEpoch) throw interrupted();
             known.add(candidate.id);
             state.harvestDownloaded.add(candidate.id);
             outcome.saved += 1;
@@ -3494,6 +3851,7 @@
           outcome.failed += 1;
         }
       }
+      if (epoch !== state.libraryEpoch) throw interrupted();
       if (outcome.saved || outcome.existing) {
         storeApi.setProfile(state.store, state.library, next);
         if (!persistStore("更新写入状态保存失败")) outcome.failed += outcome.saved + outcome.existing;
@@ -3506,7 +3864,7 @@
           : outcome.saved
             ? `已保存 ${outcome.saved} 项到“${folderById(folderId)?.name || profile.displayName}”。${outcome.existing ? `另有 ${outcome.existing} 项已在库中。` : ""}`
             : "所选作品已在对应文件夹中，收件箱状态已同步。";
-        showToast(detail, Boolean(outcome.failed), outcome.failed ? "error" : "success");
+        showToast(detail, Boolean(outcome.failed), outcome.failed ? "error" : "success", outcome.saved ? "stored" : "");
       }
       return outcome;
     } catch (error) {
@@ -3528,15 +3886,16 @@
   async function saveUpdateGroupToEagle(profileId, trigger) {
     const profile = storedProfile(profileId);
     if (!profile) return;
-    const ids = profile.updates.filter((entry) => !entry.savedToEagle).map((entry) => entry.id);
+    const ids = profile.updates.filter((entry) => visibleUpdate(entry) && !entry.savedToEagle).map((entry) => entry.id);
     if (!ids.length) return;
     await saveUpdatesToEagle(profileId, ids, trigger);
   }
 
   async function saveAllUpdatesToEagle(trigger) {
+    const epoch = state.libraryEpoch;
     const groups = profiles().map((profile) => ({
       profile,
-      ids: profile.updates.filter((entry) => !entry.savedToEagle).map((entry) => entry.id)
+      ids: profile.updates.filter((entry) => visibleUpdate(entry) && !entry.savedToEagle).map((entry) => entry.id)
     })).filter((entry) => entry.ids.length);
     const total = groups.reduce((sum, entry) => sum + entry.ids.length, 0);
     if (!total) return;
@@ -3551,6 +3910,7 @@
     try {
       for (const group of groups) {
         const result = await saveUpdatesToEagle(group.profile.id, group.ids, null, { render: false, toast: false });
+        if (epoch !== state.libraryEpoch) return;
         totalOutcome.saved += result.saved;
         totalOutcome.existing += result.existing;
         totalOutcome.failed += result.failed;
@@ -3561,7 +3921,7 @@
       showToast(totalOutcome.failed
         ? `批量保存完成：写入 ${totalOutcome.saved} 项，已在库 ${totalOutcome.existing} 项，失败 ${totalOutcome.failed} 项。`
         : `批量保存完成：写入 ${totalOutcome.saved} 项，已在库 ${totalOutcome.existing} 项。`,
-      Boolean(totalOutcome.failed), totalOutcome.failed ? "error" : "success");
+      Boolean(totalOutcome.failed), totalOutcome.failed ? "error" : "success", totalOutcome.saved ? "stored" : "");
     } finally {
       if (trigger && trigger.isConnected) {
         trigger.disabled = false;
@@ -3589,10 +3949,106 @@
     dom.pinButton.title = next ? "取消窗口置顶" : "窗口置顶";
   }
 
+  // 无边框窗口的三个按钮。最大化状态也可能被系统改掉（双击拖动区、贴边吸附），
+  // 所以图标不记在本地变量里，每次窗口尺寸变化都向 Eagle 问一遍。
+  async function paintWindowState() {
+    let maximized = false;
+    try { maximized = Boolean(await eagle.window.isMaximized()); } catch (_) { /* 旧版 Eagle 没有这个接口时按未最大化显示 */ }
+    document.body.classList.toggle("is-window-maximized", maximized);
+    dom.windowMaximizeButton.title = maximized ? "还原" : "最大化";
+    dom.windowMaximizeButton.setAttribute("aria-label", dom.windowMaximizeButton.title);
+    return maximized;
+  }
+
+  async function toggleWindowMaximize() {
+    const maximized = await paintWindowState();
+    if (maximized) await eagle.window.unmaximize();
+    else await eagle.window.maximize();
+    await paintWindowState();
+  }
+
   // toast 是所有面向用户的结果的统一出口，声音挂在这里，
   // 就不必在每个调用点各写一次、也不会漏掉新加的分支。
   // tone 只在"完成且有实质结果"时需要显式传 success。
-  function showToast(message, isError, tone) {
+  // ---- 吉祥物 ----
+  // 心情由 mascot.moodFor 决定，这里只负责采集界面状态和把结果画上去。
+  const mascotState = { flash: "", flashTimer: 0, lastActivity: Date.now(), lookFrame: 0, pointer: null };
+
+  function mountMascots() {
+    document.querySelectorAll("[data-mascot]").forEach((node) => {
+      if (!node.querySelector(".mascot__svg")) node.insertAdjacentHTML("afterbegin", mascot.markup());
+    });
+  }
+
+  function refreshMascot() {
+    const pending = Number(dom.navUnreadCount.textContent) || 0;
+    // 「忙」直接读界面上已有的进行中标记，不另外维护一份计数 —— 两份状态迟早会对不上。
+    const busy = Boolean(document.querySelector(
+      ".artist-card.is-checking, .background-service.is-running"));
+    const mood = mascot.moodFor({
+      flash: mascotState.flash, filing: !dom.harvestCancelButton.hidden, busy, pending,
+      idleMs: Date.now() - mascotState.lastActivity
+    });
+    if (dom.mascotButton.dataset.mood !== mood) dom.mascotButton.dataset.mood = mood;
+    const line = mascot.lineFor(mood, pending);
+    if (dom.mascotBubble.textContent !== line) dom.mascotBubble.textContent = line;
+    dom.mascotButton.title = pending > 0 ? "去看待处理" : "墨团";
+  }
+
+  // 一次性的反应（完成、出错）：换上表情并把话说出来，过一会儿回到常态。
+  function flashMascot(mood) {
+    if (!mood) return;
+    mascotState.flash = mood;
+    mascotState.lastActivity = Date.now();
+    dom.mascotButton.classList.add("is-saying");
+    refreshMascot();
+    window.clearTimeout(mascotState.flashTimer);
+    mascotState.flashTimer = window.setTimeout(() => {
+      mascotState.flash = "";
+      dom.mascotButton.classList.remove("is-saying");
+      refreshMascot();
+    }, 2600);
+  }
+
+
+  function bindMascot() {
+    mountMascots();
+    dom.mascotButton.addEventListener("click", () => {
+      sound.play("tap");
+      if ((Number(dom.navUnreadCount.textContent) || 0) > 0 && state.view !== "updates") setView("updates");
+    });
+    const wake = () => {
+      const wasAsleep = dom.mascotButton.dataset.mood === "sleepy";
+      mascotState.lastActivity = Date.now();
+      if (wasAsleep) refreshMascot();
+    };
+    window.addEventListener("keydown", wake);
+    window.addEventListener("pointerdown", wake);
+    window.addEventListener("wheel", wake, { passive: true });
+    const track = window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+    const pupils = dom.mascotButton.querySelector(".mascot__face");
+    // 眼睛跟着指针走。指针事件很密，合并到每帧一次再写样式。
+    window.addEventListener("pointermove", (event) => {
+      wake();
+      if (!track.matches) return;
+      mascotState.pointer = event;
+      if (mascotState.lookFrame) return;
+      mascotState.lookFrame = requestAnimationFrame(() => {
+        mascotState.lookFrame = 0;
+        const bounds = dom.mascotButton.getBoundingClientRect();
+        const look = mascot.lookOffset(
+          mascotState.pointer.clientX - (bounds.left + bounds.width / 2),
+          mascotState.pointer.clientY - (bounds.top + bounds.height * 0.4),
+          6);
+        pupils.style.transform = `translate(${look.x}px, ${look.y}px)`;
+      });
+    });
+    refreshMascot();
+    window.setInterval(refreshMascot, 1500);
+  }
+
+  function showToast(message, isError, tone, reaction) {
+    flashMascot(isError ? "oops" : reaction || (tone === "success" ? "happy" : ""));
     sound.play(tone || (isError ? "error" : "notice"));
     window.clearTimeout(state.toastTimer);
     dom.toast.hidden = false;
@@ -3689,6 +4145,38 @@
   }
 
   function bindEvents() {
+    dom.unreadOnly.onclick = () => {
+      state.unreadOnly = !state.unreadOnly;
+      dom.unreadOnly.setAttribute("aria-pressed", String(state.unreadOnly));
+      renderUpdates();
+    };
+    for (const [button, panel] of [[dom.queueToggle, dom.queuePanel], [dom.rangeToggle, dom.rangePanel]]) {
+      button.onclick = () => setFold(button, panel, !panel.classList.contains("is-open"));
+    }
+    dom.jumpQueue.onclick = () => {
+      setFold(dom.queueToggle, dom.queuePanel, true);
+      dom.queueToggle.focus({preventScroll:true});
+      dom.harvestQueueSection.scrollIntoView({block:"start"});
+    };
+    dom.harvestQueueList.addEventListener("error", event => {
+      if (event.target.tagName === "IMG") event.target.parentElement.textContent = "↓";
+    }, true);
+    dom.queueFilter.onchange = () => renderHarvestQueue();
+    const summarizeRange = () => {
+      dom.rangeSummary.textContent = [`每批 ${dom.harvestLimit.value || 40}`,
+        `评分 ≥ ${dom.harvestMinScore.value || 0}`, dom.harvestRating.value || "不限分级",
+        dom.harvestExclude.value.trim() && `排除 ${dom.harvestExclude.value.trim().split(/[,，\s]+/).length} 个标签`].filter(Boolean).join(" · ");
+    };
+    dom.rangePanel.addEventListener("input", summarizeRange);
+    summarizeRange();
+    dom.profileForm.querySelector(".artist-jumps").onclick = event => {
+      const jump = event.target.closest("[data-jump]");
+      if (!jump) return;
+      const target = document.getElementById(jump.dataset.jump);
+      target.closest(".drawer-section").scrollIntoView({block:"start", behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+      if (target.matches("h3")) target.tabIndex = -1;
+      target.focus({preventScroll:true});
+    };
     paintSoundButton();
     // 提示条必须能主动关掉：它会盖住右下角的卡片，等 2.9 秒很难受。
     dom.toast.addEventListener("click", hideToast);
@@ -3745,7 +4233,19 @@
       applyLibraryView({ columns: 0, width: 238 });
     });
     dom.pinButton.addEventListener("click", togglePin);
+    dom.windowMinimizeButton.addEventListener("click", () => eagle.window.minimize());
+    dom.windowMaximizeButton.addEventListener("click", toggleWindowMaximize);
+    // 与系统关闭按钮走同一条路：serviceMode 下 Eagle 只是把窗口藏起来，后台检查不受影响。
+    dom.windowCloseButton.addEventListener("click", () => window.close());
+    let windowStateTimer = 0;
+    window.addEventListener("resize", () => {
+      window.clearTimeout(windowStateTimer);
+      windowStateTimer = window.setTimeout(paintWindowState, 120);
+    });
+    paintWindowState();
+    bindMascot();
     dom.searchInput.addEventListener("input", () => {
+      cancelAudit();
       paintSearchClear();
       state.auditResults = [];
       setAuditStatus("");
@@ -3768,6 +4268,7 @@
       const button = event.target.closest("[data-filter]");
       if (!button) return;
       state.filter = button.dataset.filter;
+      cancelAudit();
       document.querySelectorAll("[data-filter]").forEach((entry) => {
         entry.classList.toggle("is-active", entry === button);
       });
@@ -3833,6 +4334,14 @@
     });
     dom.closeDrawerButton.addEventListener("click", closeDrawer);
     dom.profileForm.addEventListener("submit", saveProfile);
+    dom.linkedFolders.onclick = event => {
+      const id = event.target.closest("[data-unlink-folder]")?.dataset.unlinkFolder;
+      if (!id || !state.draft || id === state.draft.primaryFolderId) return;
+      if (!window.confirm("仅解除此文件夹与画师的关联，不移动作品。保存档案后生效。")) return;
+      state.draft.folderIds = state.draft.folderIds.filter(value => value !== id);
+      renderOverview();
+      setDirty(true);
+    };
     dom.profileForm.addEventListener("input", (event) => {
       if (event.target === dom.aliasInput || event.target === dom.danbooruQuery || event.target === dom.xProfileUrl) return;
       if (event.target === dom.displayName) {
@@ -3912,11 +4421,20 @@
         await ignoreAuditSuggestion(ignore.dataset.ignoreAuditProfile, ignore.dataset.ignoreAuditSuggestion);
       }
     });
+    dom.avatarUse.onclick = useOfferedAvatar;
+    dom.avatarDismiss.onclick = dismissAvatar;
+    dom.enrichRun.onclick = () => {
+      if (!state.auditRunning) return runGalleryAudit();
+      cancelAudit();
+      setAuditStatus("已停止，保留已完成的结果。");
+      renderAudit();
+    };
     dom.avatarFromSelectionButton.addEventListener("click", avatarFromSelection);
     dom.avatarFromFileButton.addEventListener("click", () => dom.avatarFileInput.click());
     dom.avatarFromSourcesButton.addEventListener("click", avatarFromSources);
     dom.avatarFileInput.addEventListener("change", () => avatarFromFile(dom.avatarFileInput.files[0]));
     dom.avatarClearButton.addEventListener("click", () => {
+      dismissAvatar();
       state.draft.avatar = null;
       renderCardAppearancePreview();
       setDirty(true);
@@ -4084,7 +4602,11 @@
       setBackgroundUpdatesInterval(Number(dom.backgroundUpdateInterval.value)));
     dom.backgroundUpdateRunNow.addEventListener("click", () =>
       runBackgroundUpdates({ manual: true }));
-    dom.auditRunButton.addEventListener("click", runGalleryAudit);
+    dom.auditRunButton.addEventListener("click", () => {
+      dom.auditRunButton.closest("details").open = false;
+      dom.enrichRun.scrollIntoView({block:"center"});
+      runGalleryAudit();
+    });
     dom.auditGrid.addEventListener("click", async (event) => {
       const button = event.target.closest("[data-audit-suggestion]");
       if (button) {
@@ -4230,11 +4752,14 @@
       if (!state.harvestQueue) return;
       const count = state.harvestQueue.retryFailed();
       if (!count) return;
+      dom.queueFilter.value = "all";
       setHarvestStatus(`正在重试 ${count} 条…`);
-      const result = await state.harvestQueue.start();
+      const queue = state.harvestQueue;
+      const result = await queue.start();
+      if (queue !== state.harvestQueue || result.active) return;
       setHarvestStatus(result.counts.failed
         ? `重试结束：仍有 ${result.counts.failed} 条失败。`
-        : "重试完成，全部成功。", result.counts.failed > 0);
+        : result.counts.canceled ? "已取消剩余重试任务。" : "重试完成，全部成功。", result.counts.failed > 0);
     });
     dom.harvestClearButton.addEventListener("click", () => {
       if (state.harvestQueue) state.harvestQueue.clearFinished();

@@ -1,10 +1,10 @@
 {
   "id": "EARTISTV001",
-  "version": "0.8.2",
+  "version": "0.11.0",
   "platform": "all",
   "arch": "all",
   "name": "画师 Library",
-  "logo": "/logo.png",
+  "logo": "/design/motuan-01/icon.png",
   "keywords": [
     "画师",
     "作者",
@@ -23,7 +23,7 @@
     "minWidth": 900,
     "minHeight": 640,
     "alwaysOnTop": false,
-    "frame": true,
+    "frame": false,
     "fullscreenable": true,
     "maximizable": true,
     "minimizable": true,

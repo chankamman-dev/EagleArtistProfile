@@ -41,6 +41,9 @@
     open: async () => {}, save: async () => {}
   }];
 
+  if (new URLSearchParams(location.search).get("demo") === "1") {
+    folderTree[0].children.push({ id:"f-extra", name:"画集 · 草图", description:"https://twitter.com/Wadarco", children:[] });
+  }
   const flatFolders = [folderTree[0], ...folderTree[0].children];
 
   function itemsFor(folderId, limit) {
@@ -64,6 +67,7 @@
   }
 
   // ---- eagle 桩 ----
+  let devMaximized = false;
   const showHandlers = { create: [], show: [], library: [], theme: [] };
   window.eagle = {
     library: { info: async () => ({ ...LIBRARY }) },
@@ -86,11 +90,15 @@
     },
     window: {
       isAlwaysOnTop: async () => false,
-      setAlwaysOnTop: async () => {}
+      setAlwaysOnTop: async () => {},
+      isMaximized: async () => devMaximized,
+      maximize: async () => { devMaximized = true; },
+      unmaximize: async () => { devMaximized = false; },
+      minimize: async () => console.log("[dev-eagle] minimize")
     },
     shell: { openExternal: async (url) => console.log("[dev-eagle] openExternal", url) },
     notification: { show: async (options) => console.log("[dev-eagle] notification", options) },
-    app: { theme: Promise.resolve("DARK"), show: async () => {} },
+    app: { theme: Promise.resolve(new URLSearchParams(location.search).get("theme") === "light" ? "LIGHT" : "DARK"), show: async () => {} },
     onPluginCreate: (fn) => { showHandlers.create.push(fn); },
     onPluginShow: (fn) => { showHandlers.show.push(fn); },
     onLibraryChanged: (fn) => { showHandlers.library.push(fn); },
@@ -162,6 +170,32 @@
   }
 
   const params = new URLSearchParams(location.search);
+  // 仅在开发预览显式开启。用真实队列和本地 SVG 演练失败、重试与切换画质。
+  if (params.get("demo") === "1") {
+    const api = window.ArtistLibraryConnectors;
+    api.publicAvatar = async source => artFor(source.profileUrl.split("/").pop(), false);
+    api.fetchArtistPosts = async (_, { limit, beforeId }) => {
+      const available = (Number(beforeId) || 8800041) - 8800001;
+      return Array.from({ length: Math.min(limit, available) }, (_, index) => {
+        const id = 8800000 + available - index;
+        const url = location.origin + "/art/" + id + ".svg";
+        return { id, file_url:url, preview_file_url:url, large_file_url:url,
+          image_width:1200, image_height:900, file_size:id % 23 * 125000 + 130000,
+          file_ext:"jpg", score:id % 249, rating:"g", tag_string_artist:"studio_demo",
+          tag_string_general:"abstract shapes" };
+      });
+    };
+    api.fetchArtistCommentary = async () => ({ originalTitle:"本地预览作品" });
+    const failed = new Set();
+    window.eagle.item.addFromURL = async url => {
+      await new Promise(resolve => setTimeout(resolve, 650));
+      if (url.includes("8800039") && !failed.has(url)) {
+        failed.add(url);
+        throw new Error("模拟超时：可重试此任务");
+      }
+    };
+    document.getElementById("harvestQuery").value = "studio_demo";
+  }
   const key = window.ArtistProfileStore.FALLBACK_KEY;
   if (params.get("reset") === "1" || !window.localStorage.getItem(key)) seedProfiles();
 

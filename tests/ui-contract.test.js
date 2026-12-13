@@ -121,4 +121,18 @@ test("全局偏好集中到独立设置页，业务页面不再保留重复入�
   assert.match(plugin, /settingsSoundEnabled\.addEventListener\("change"/);
 });
 
+test("档案跳转与折叠控件都指向存在的节点", () => {
+  const ids = Array.from(html.matchAll(/\sid="([^"]+)"/g), match => match[1]);
+  assert.strictEqual(ids.length, new Set(ids).size);
+  for (const [, id] of html.matchAll(/(?:data-jump|aria-controls)="([^"]+)"/g)) assert.ok(ids.includes(id), id);
+});
+
+test("收件箱展开不重建整页，队列在无限滚动区前且增量更新", () => {
+  const toggle = plugin.slice(plugin.indexOf("function toggleUpdateGroup"), plugin.indexOf("function updateAspectRatio"));
+  assert.match(toggle, /setFold/);
+  assert.doesNotMatch(toggle, /renderUpdates\(/);
+  assert.ok(html.indexOf('id="harvestQueueSection"') < html.indexOf('id="harvestGrid"'));
+  assert.doesNotMatch(plugin, /harvestQueueList\.innerHTML/);
+});
+
 console.log("ui contract tests passed");

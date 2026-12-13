@@ -1,10 +1,44 @@
 # 画师 Library — Agent 交接文档
 
-更新时间：2026-08-01
-插件目录：`outputs/EagleArtistProfile`
+更新时间：2026-12-13
+插件目录：`G:\ai liabary\EagleArtistProfile`（2026-10-11 由 Codex 输出目录迁入）
 插件 ID：`EARTISTV001`
-manifest 版本：`0.8.0`
-自动测试：112 项，`npm.cmd test` 全绿；`npm.cmd run check` 覆盖当前全部 11 个 JS 文件
+manifest 版本：`0.11.0`
+自动测试：153 项，`npm.cmd run check` 覆盖 js/ 下 13 个 JS 文件。
+
+## 0.11.0：P2 第一批
+
+- 打开缺头像的档案、连接 X 或绑定 Danbooru 后自动检索公开头像候选；无可验证图片则尝试第一张图库素材。选择后进入草稿，需保存。自动路径限制主页与图片域，图片上限 5 MiB，正缓存 30 分钟、失败缓存 1 分钟。不使用登录态。
+- 待处理 → 档案建议 → 智能补全。联网查头像必须另行勾选；可停止。名字、别名、账号和公开链接反查未建档文件夹；冲突不推荐。确认追加而非替换 primaryFolderId；可在抽屉里解除附加关联。批量区应用直接保存档案，不同步文件夹描述。
+- 开发桩 ?demo=1 模拟公开头像和一份画集目录。Edge 实测候选、采用、保存重载、关联与解除、取消及切换画师。X 公开主页测试取到 pbs.twimg.com 头像链接，HEAD 200。真实 Eagle、其余平台、登录受限账号未验收。
+
+## 0.10.0：P1
+
+- `http://127.0.0.1:8137/dev.html?demo=1` 仅在开发桩替代采集搜索、作者原文和入库，其他外部服务仍可能联网。点作品采集 → 查找 → 勾选前四张 → 下载 → 跳到队列。8800039 首次模拟超时，重试成功。不要把 js/dev-eagle.js 放进运行包。
+- 档案跳转使用 data-jump，待处理按 state.openGroups 保留展开状态，visibleUpdate 同时用于显示和批量保存。setFold 维护 aria-expanded 与 inert。队列按候选 ID 更新节点，不能用 innerHTML 重画整个列表。
+- Edge 模拟验证，不代表 Eagle 实机、真实远程图片与下载已验收。
+
+## 0.9.1：墨团、功能图标与 P0
+
+- 新增例外：导航和工具图标用 .tool-art 的局部色板，正文仍沿用中性色。鼠标反馈只移动 SVG 内部图层，200ms --ease-out；减弱动效或触摸设备不播放。不要恢复整体缩放。
+- 运行时必须带上 design/motuan-01/icon.png、icon.svg 和 js/mascot.js。设计稿与 motion.html 仅开发使用。当前共九种心情。
+- 队列的 folderId 属于 entry，重试不得改读 UI。切库时 detachHarvest 作废旧搜索和队列；Eagle 已接受的 addFromURL 无法撤销。保存前读当前库路径；同库刷新不清队列。
+- Eagle 4.0.0 build 20260401 的初始化日志指向上述目录。日志早于这轮修改，并非新版验收。已用 Edge 开发桩检查 900×640 浅色、1200×780 深色、悬停、音效/置顶按钮状态、减弱动效、跨批次和跨库模拟。未改真实库或重启 Eagle。
+- 真机待验：重载开发插件确认新图标，检查 GRAY 主题、窗口拖动与还原、Inspector 和真实文件夹选择。写入测试仅用经授权的测试库。遗留风险：旧库未保存的编辑抽屉与异步检查仍需专门的切库测试；图库判重抽样上限为 1000。
+
+## 0.9.0：界面重做（改样式前先读）
+
+- `css/styles.css` 已整份重写，文件头有设计原则与目录。新增样式请放进对应章节，不要再往文件末尾追加覆盖。
+- 设计约束：只用中性灰令牌；`--accent` 只用于未读 / 新收录；不加描边、渐变和装饰性阴影（`--shadow` 只给真正浮起的层）。
+- 选中状态用 `--solid` / `--on-solid`，不要用强调色。瓷砖上的凹槽用 `--field`，页面底色上的控件用 `--panel`。
+- 两条曲线：`--ease-yui` 只用于状态形变（指示条、开关、标题），`--ease-out` 用于悬停、入场、弹层。
+- 不能给 `.view` 本身加 transform：采集页的作品详情是它的 fixed 子层，祖先有 transform 时 fixed 会改为相对它定位。
+- 侧栏指示条靠 `body[data-active-view]` 驱动；筛选与分段切换靠 `:has(.is-active)`。新增导航项要同步补 `--nav-i`。
+- `tests/ui-contract.test.js` 会按字面匹配几条 CSS 规则（待处理与作品详情的布局），改这些规则时注意保持写法。
+- 卡片渐变编辑页签被 CSS 隐藏（`[data-card-editor-mode="theme"]`），相关 JS 与数据原样保留，恢复只需删掉那条规则并重新启用 `.artist-card__preview-shade`。
+- 吉祥物「墨团」：图形与判定在 `js/mascot.js`，表情全部由 CSS 按 `data-mood` 切换。`refreshMascot()` 直接读界面上已有的进行中标记（`.is-checking` 等），不要另外维护一份“忙”的计数。新增心情要同时改 `MOODS`、`lineFor` 和样式表的吉祥物一节。
+- 主窗口是无边框的（`manifest.json` 的 `frame: false`）。新增弹层必须加进样式表里 `-webkit-app-region: no-drag` 那条规则，否则落在顶栏范围内的按钮点不动。
+- 未在真实 Eagle 中确认；采集候选网格在开发桩里没有数据源，只做了样式层面的改写。
 
 ## 0.8.0：统一待处理与单创作者检查
 
@@ -322,14 +356,14 @@ Danbooru 的失败有三层，但界面症状长得一样（都是「图出不�
 ## 4. 代码结构现状
 
 ```
-js/core.js        521 行  档案模型、链接解析、文件夹摊平
-js/store.js       312 行  原子写 / 备份 / 损坏留证 / localStorage 兜底
-js/connectors.js  370 行  Danbooru API + 网络自检
-js/harvest.js     318 行  判重、文件名、检索式、下载队列（不依赖 Eagle API，可完整测试）
-js/plugin.js     2008 行  主窗口 —— 已经偏大，见 §5.3
+js/core.js        760 行  档案模型、链接解析、文件夹摊平
+js/store.js       381 行  原子写 / 备份 / 损坏留证 / localStorage 兜底
+js/connectors.js  503 行  Danbooru API + 网络自检
+js/harvest.js     394 行  判重、文件名、检索式、下载队列（不依赖 Eagle API，可完整测试）
+js/plugin.js     4292 行  主窗口 —— 已经偏大，见 §5.3
 js/inspector.js   138 行  图片右侧速览
-index.html        446 行
-css/styles.css    447 行
+index.html        748 行
+css/styles.css   1235 行
 ```
 
 **判重是本插件最关键的逻辑。** 用户图库由 Grabber 采集，其在 Eagle 中的形态是：
@@ -365,7 +399,7 @@ X / 微博网页也可能只对登录用户暴露资料。因此完整方案仍�
 `CHANGELOG.md` 已补记 §2 与 §3 的采集界面改造，并加入画师卡片交互与外观编辑器；
 manifest 与 package 版本均已更新为 0.5.0。
 
-### 5.3 `plugin.js` 已达 2008 行
+### 5.3 `plugin.js` 已达 4292 行
 
 采集、画师库、抽屉、文件夹选择器、灯箱、队列、自检全在一个文件里。
 用户此前明确表示「性能和架构优化放在功能与界面之后」，所以本轮没有拆分。

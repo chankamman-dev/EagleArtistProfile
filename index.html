@@ -9,13 +9,8 @@
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <div class="brand">
-        <img class="brand__logo" src="logo.png" alt="">
-        <h1 class="wordmark"><b>画师</b><i>Library</i></h1>
-      </div>
-
       <label class="global-search">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <svg class="tool-art sky" viewBox="0 0 24 24" aria-hidden="true"><g class="lens"><path class="line" d="m15 15 6 6"/><circle class="glass" cx="10" cy="10" r="7"/><path class="shine" d="M6 10q0-4 4-4"/></g></svg>
         <!-- type=text 而非 search：search 自带一个原生 ✕，会和这里的
              清空动画抢事件，样式也无法统一。 -->
         <input id="searchInput" type="text" placeholder=" " autocomplete="off">
@@ -24,30 +19,48 @@
         <span class="global-search__label">搜索创作者、别名或账号</span>
         <span id="searchGlow" class="global-search__glow" aria-hidden="true"></span>
         <button id="searchClear" class="global-search__clear" type="button" aria-label="清空搜索" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+          <svg class="tool-art plain" viewBox="0 0 24 24" aria-hidden="true"><path class="cross line" d="m6 6 12 12M18 6 6 18"/></svg>
         </button>
         <kbd>Ctrl K</kbd>
       </label>
 
       <div class="topbar__actions">
         <button id="soundButton" class="icon-button" type="button" aria-pressed="false" title="操作音效：已关闭">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9Z"/><path class="sound-wave" d="M16.5 8.5a5 5 0 0 1 0 7"/><path class="sound-slash" d="m17 9 5 6M22 9l-5 6"/></svg>
+          <svg class="tool-art violet" viewBox="0 0 24 24" aria-hidden="true"><path class="enamel" d="M3 8h4l6-5q1-1 1 1v16q0 2-1 1l-6-5H3q-1 0-1-2v-4q0-2 1-2Z"/><path class="shine" d="M6 10v4"/><g class="sound-wave"><path class="line" d="M17 9q3 3 0 6"/><path class="line" d="M20 6q5 6 0 12"/></g><path class="sound-slash line" d="m17 10 5 5m0-5-5 5"/></svg>
         </button>
         <button id="pinButton" class="icon-button" type="button" aria-pressed="false" title="窗口置顶">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 4 6 6-3 1-4 4-1 5-2-2 1-4-5-5-4 1-2-2 5-1 4-4 1-3Z"/></svg>
+          <svg class="tool-art rose" viewBox="0 0 24 24" aria-hidden="true"><g class="tack"><path class="line" d="M12 13v9"/><path class="enamel" d="M7 4h10l-1 6q4 2 4 5H4q0-3 4-5Z"/><rect class="paper" x="5.5" y="2.5" width="13" height="4" rx="2"/></g></svg>
         </button>
         <button id="pickFolderButton" class="button button--secondary" type="button" title="从资源库里挑选一个文件夹建档">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3Z"/><path d="m15.5 13.5 2.2 2.2"/><circle cx="13" cy="11" r="2.6"/></svg>
+          <svg class="tool-art honey" viewBox="0 0 24 24" aria-hidden="true"><path class="back" d="M2 6q0-2 2-2h5l3 3h8q2 0 2 2v10H2Z"/><rect class="paper sheet" x="4" y="8" width="16" height="10" rx="2"/><path class="enamel flap" d="M2 11h20l-1 8q0 2-2 2H5q-2 0-2-2Z"/><g class="lens"><path class="line" d="m18 16 4 4"/><circle class="glass" cx="15" cy="13" r="4.6"/></g></svg>
           选择文件夹…
         </button>
         <button id="addCurrentFolderButton" class="icon-button" type="button" title="为 Eagle 中当前选中的文件夹建档">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3Z"/><path d="M12 12v5M9.5 14.5h5"/></svg>
+          <svg class="tool-art honey" viewBox="0 0 24 24" aria-hidden="true"><path class="back" d="M2 6q0-2 2-2h5l3 3h8q2 0 2 2v10H2Z"/><rect class="paper sheet" x="4" y="8" width="16" height="10" rx="2"/><path class="enamel flap" d="M2 11h20l-1 8q0 2-2 2H5q-2 0-2-2Z"/><path class="plus" d="M12 13v6m-3-3h6"/></svg>
+        </button>
+      </div>
+
+      <!-- 无边框窗口：系统标题栏交给这一组按钮，顶栏与侧栏品牌区是拖动区域。 -->
+      <div class="window-controls" role="group" aria-label="窗口控制">
+        <button id="windowMinimizeButton" type="button" title="最小化" aria-label="最小化">
+          <svg class="tool-art plain" viewBox="0 0 24 24" aria-hidden="true"><path class="minimize line" d="M4 12h16"/></svg>
+        </button>
+        <button id="windowMaximizeButton" type="button" title="最大化" aria-label="最大化">
+          <svg class="tool-art plain" viewBox="0 0 24 24" aria-hidden="true"><g class="expand line"><rect class="window-icon-max" x="5" y="5" width="14" height="14" rx="3"/><g class="window-icon-restore"><rect x="4" y="8" width="12" height="12" rx="2.5"/><path d="M8 5q0-1 2-1h8q2 0 2 2v8q0 2-1 2"/></g></g></svg>
+        </button>
+        <button id="windowCloseButton" class="window-controls__close" type="button" title="关闭" aria-label="关闭">
+          <svg class="tool-art plain" viewBox="0 0 24 24" aria-hidden="true"><path class="cross line" d="m5 5 14 14M19 5 5 19"/></svg>
         </button>
       </div>
     </header>
 
     <main class="workspace">
       <aside class="sidebar">
+        <div class="brand">
+          <img class="brand__logo" src="design/motuan-01/icon.svg" alt="">
+          <h1 class="wordmark"><b>画师</b><i>Library</i></h1>
+        </div>
+
         <div class="library-summary">
           <span class="section-label">当前资源库</span>
           <div class="library-summary__name">
@@ -58,17 +71,17 @@
 
         <nav class="primary-nav" aria-label="Library 导航">
           <button class="nav-item is-active" type="button" data-view="library">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>
+            <svg class="tool-art sky" viewBox="0 0 24 24" aria-hidden="true"><g class="stack-back"><rect class="enamel" x="3" y="3" width="16" height="17" rx="3" transform="rotate(-10 11 12)"/></g><g class="stack-front"><rect class="paper" x="6" y="5" width="15" height="16" rx="3" transform="rotate(6 14 13)"/><circle class="ink" cx="13.5" cy="11" r="2.8"/><path class="ink" d="M8.5 17.6c0-5 10-5 10 0Z"/></g></svg>
             <span>画师库</span>
             <small id="navArtistCount">0</small>
           </button>
           <button class="nav-item" type="button" data-view="updates">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="4"/></svg>
+            <svg class="tool-art rose" viewBox="0 0 24 24" aria-hidden="true"><path class="back" d="M2 10l8-7q2-2 4 0l8 7v9H2Z"/><g class="letter"><rect class="paper" x="5" y="6" width="14" height="11" rx="2"/><path class="rule" d="M9 9h6m-6 3h4"/></g><path class="enamel" d="M2 10l9 5q1 .6 2 0l9-5v8q0 3-3 3H5q-3 0-3-3Z"/></svg>
             <span>待处理</span>
             <small id="navUnreadCount">0</small>
           </button>
           <button class="nav-item" type="button" data-view="harvest">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="m8 10 4 4 4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
+            <svg class="tool-art jade" viewBox="0 0 24 24" aria-hidden="true"><path class="back" d="M4 13h16l2 5H2Z"/><path class="enamel" d="M3 14h4l2 3h6l2-3h4l1 5q0 2-2 2H4q-2 0-2-2Z"/><path class="drop line" d="M12 2v11m-4-4 4 4 4-4"/></svg>
             <span>作品采集</span>
             <small id="navQueueCount">0</small>
           </button>
@@ -84,9 +97,14 @@
           </div>
         </section>
 
+        <!-- 吉祥物「墨团」：趴在设置入口上方，心情跟着界面状态走。 -->
+        <button id="mascotButton" class="mascot mascot--rail" type="button" data-mascot data-mood="idle" aria-describedby="mascotBubble">
+          <span id="mascotBubble" class="mascot__bubble" role="status"></span>
+        </button>
+
         <nav class="secondary-nav" aria-label="Library 设置">
           <button class="nav-item" type="button" data-view="settings">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3v-4h.1A1.7 1.7 0 0 0 4.6 8.5a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v.1A1.7 1.7 0 0 0 15.5 4a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 8.5a1.7 1.7 0 0 0 .6 1 1.7 1.7 0 0 0 1.1.4h.1v4h-.1A1.7 1.7 0 0 0 19.4 15Z"/></svg>
+            <svg class="tool-art violet" viewBox="0 0 24 24" aria-hidden="true"><g class="gear"><path class="enamel" d="M10 2h4l.8 2.6 2.1.9 2.4-1.2 2.3 3.6-1.9 2.2v3.8l1.9 2.2-2.3 3.6-2.4-1.2-2.1.9L14 22h-4l-.8-2.6-2.1-.9-2.4 1.2-2.3-3.6 1.9-2.2v-3.8L2.4 7.9l2.3-3.6 2.4 1.2 2.1-.9Z"/><circle class="paper" cx="12" cy="12" r="5"/><circle class="ink" cx="12" cy="12" r="2.4"/></g></svg>
             <span>设置</span>
           </button>
         </nav>
@@ -101,7 +119,7 @@
             </div>
             <div class="view-header__actions">
               <button id="refreshButton" class="button button--secondary" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66M20 5v6h-6"/></svg>
+                <svg class="tool-art sky" viewBox="0 0 24 24" aria-hidden="true"><g class="turn"><path class="line" d="M4 10a8 8 0 0 1 14-3l2 2m0-5v5h-5"/><path class="rule" d="M20 14a8 8 0 0 1-14 3l-2-2m0 5v-5h5"/></g></svg>
                 刷新资源库
               </button>
             </div>
@@ -113,12 +131,7 @@
 
           <div id="artistGrid" class="artist-grid" aria-live="polite"></div>
           <div id="emptyLibrary" class="empty-state" hidden>
-            <div class="empty-state__icon empty-state__icon--draw">
-              <svg viewBox="0 0 64 64" aria-hidden="true">
-                <path d="M13 47c6-14 13-24 21-30 5-4 9-4 11-1 2 4-1 9-8 15-7 6-16 11-24 14 10 3 21 1 30-5"/>
-                <path d="M44 15l7 7" class="draw-nib"/>
-              </svg>
-            </div>
+            <div class="mascot mascot--stage" data-mascot data-mood="idle"></div>
             <h3>还空着</h3>
             <p>挑一个画师文件夹建档，这里就会热闹起来。</p>
           </div>
@@ -127,8 +140,8 @@
         <div id="updatesView" class="view" hidden>
           <header class="view-header">
             <div>
-              <h2>待处理</h2>
-              <p>把来源新收录与图库档案建议放在同一个队列里，按需确认，不会自动改档案。</p>
+              <h2><svg class="tool-art rose" viewBox="0 0 24 24" aria-hidden="true"><path class="back" d="M2 10l8-7q2-2 4 0l8 7v9H2Z"/><g class="letter"><rect class="paper" x="5" y="6" width="14" height="11" rx="2"/><path class="rule" d="M9 9h6m-6 3h4"/></g><path class="enamel" d="M2 10l9 5q1 .6 2 0l9-5v8q0 3-3 3H5q-3 0-3-3Z"/></svg>待处理</h2>
+              <p id="inboxSummary"></p>
             </div>
             <div class="view-header__actions">
               <div class="update-layout-switch" role="group" aria-label="新收录布局">
@@ -142,15 +155,8 @@
                     <button id="saveAllUpdatesButton" class="button button--secondary" type="button">保存全部未入库</button>
                     <button id="markAllReadButton" class="button button--secondary" type="button">全部标为已读</button>
                   </div>
-                  <label class="compact-select" for="auditScope">
-                    <span>档案范围</span>
-                    <select id="auditScope">
-                      <option value="filtered">当前画师库筛选</option>
-                      <option value="all">全部创作者</option>
-                    </select>
-                  </label>
                   <button id="auditRunButton" class="button button--secondary" type="button">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h10M4 10h7M4 15h5"/><circle cx="16" cy="15" r="4"/><path d="m19 18 2 2"/></svg>
+                    <svg class="tool-art sky" viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M3 5h14M3 10h7m-7 5h4"/><g class="lens"><path class="line" d="m18 17 4 4"/><circle class="glass" cx="15" cy="14" r="5"/></g></svg>
                     检查档案
                   </button>
                 </div>
@@ -160,14 +166,12 @@
           <section class="pending-section" aria-labelledby="updatesSectionTitle">
             <div class="pending-section__heading">
               <div><span class="section-label">SOURCE UPDATES</span><h3 id="updatesSectionTitle">新收录</h3></div>
-              <span>来自已连接来源的时间线索</span>
+              <button type="button" class="text-button" id="unreadOnly" aria-pressed="false">只看未读</button>
             </div>
             <div id="updateGrid" class="update-grid"></div>
           </section>
           <div id="emptyUpdates" class="empty-state" hidden>
-            <div class="empty-state__icon">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h4l2 3 3-7 2 4h3"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
-            </div>
+            <div class="mascot mascot--stage" data-mascot data-mood="sleepy"></div>
             <h3>都看完了</h3>
             <p>绑定 Danbooru 之后，新收录会自己排队等在这里。</p>
           </div>
@@ -176,18 +180,25 @@
               <div><span class="section-label">PROFILE AUDIT</span><h3 id="auditSectionTitle">档案建议</h3></div>
               <span>按现有文件夹、文件名与代表图生成</span>
             </div>
+            <div class="enrich-bar">
+                  <label class="compact-select" for="auditScope">
+                    <span>档案范围</span>
+                    <select id="auditScope">
+                      <option value="filtered">当前画师库筛选</option>
+                      <option value="all">全部创作者</option>
+                    </select>
+                  </label>
+              <label><input id="auditAvatars" type="checkbox"> 同时获取缺失的公开头像</label>
+              <button id="enrichRun" type="button" class="button button--primary">智能补全</button>
+            </div>
             <section id="auditIntro" class="audit-intro">
-              <div><strong>不会自动改档案</strong><span>链接、别名、头像与 Danbooru 候选都需要你逐项确认。</span></div>
-              <div><strong>只显示客观证据</strong><span>这里只补身份与来源，不判断画风、用途或质量。</span></div>
-              <div><strong>建议即时生成</strong><span>不另存成新实体，重新检查即可反映图库现状。</span></div>
+              <p>匹配未建档的文件夹，查找别名、主页和头像。默认只查本地，逐条确认后才写入。</p>
             </section>
             <div id="auditStatus" class="audit-status" hidden></div>
             <div id="auditSummary" class="audit-summary" hidden></div>
             <div id="auditGrid" class="audit-grid"></div>
             <div id="auditEmpty" class="empty-state">
-              <div class="empty-state__icon">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h10M4 10h7M4 15h5"/><circle cx="16" cy="15" r="4"/><path d="m19 18 2 2"/></svg>
-              </div>
+              <div class="mascot mascot--stage" data-mascot data-mood="idle"></div>
               <h3>从现有图库反向补全档案</h3>
               <p>检查后会列出证据、缺口和可确认操作；不会把推测直接写进档案。</p>
             </div>
@@ -199,7 +210,7 @@
         <div id="harvestView" class="view" hidden>
           <header class="view-header">
             <div>
-              <h2>作品采集</h2>
+              <h2><svg class="tool-art jade" viewBox="0 0 24 24" aria-hidden="true"><path class="back" d="M4 13h16l2 5H2Z"/><path class="enamel" d="M3 14h4l2 3h6l2-3h4l1 5q0 2-2 2H4q-2 0-2-2Z"/><path class="drop line" d="M12 2v11m-4-4 4 4 4-4"/></svg>作品采集</h2>
             </div>
             <div class="view-header__actions">
               <button id="harvestDiagnoseButton" class="button button--secondary" type="button"
@@ -216,10 +227,31 @@
             <p id="harvestDiagnosisSummary" class="diagnosis__summary"></p>
           </section>
 
+          <section id="harvestQueueSection" class="harvest-section transfer" hidden>
+            <button type="button" id="queueToggle" aria-controls="queuePanel" aria-expanded="false">
+              <svg class="tool-art jade" viewBox="0 0 24 24" aria-hidden="true"><path class="back" d="M4 13h16l2 5H2Z"/><path class="enamel" d="M3 14h4l2 3h6l2-3h4l1 5q0 2-2 2H4q-2 0-2-2Z"/><path class="drop line" d="M12 2v11m-4-4 4 4 4-4"/></svg><strong>下载队列</strong>
+              <span id="harvestQueueMeta"></span><i class="fold-arrow"></i>
+            </button>
+            <div class="transfer-meter" role="progressbar" aria-label="已结束任务（含失败和取消）"><i id="queueProgress"></i></div>
+            <div id="queuePanel" class="fold" inert><div>
+              <div class="transfer-tools">
+                <select id="queueFilter" aria-label="筛选任务">
+                  <option value="all">全部任务</option><option value="active">进行中</option>
+                  <option value="failed">失败 / 取消</option><option value="done">已完成</option>
+                </select>
+                <button id="harvestRetryButton" class="text-button" type="button" hidden>重试未完成</button>
+                <button id="harvestClearButton" class="text-button" type="button">清除已完成</button>
+                <button id="harvestCancelButton" class="button button--secondary" type="button" hidden>取消</button>
+              </div>
+              <div id="harvestQueueList" class="harvest-queue"></div>
+              <p id="queueNoMatch" hidden>没有符合筛选条件的任务</p>
+            </div></div>
+          </section>
+
           <div class="harvest-form">
             <div class="harvest-form__row">
               <label class="harvest-field harvest-field--grow" for="harvestQuery">
-                <span>检索式</span>
+                <span>Danbooru 标签</span>
                 <input id="harvestQuery" type="text" spellcheck="false"
                   placeholder="例：tesin_(7aehyun)　或任意 Danbooru 标签组合">
               </label>
@@ -228,6 +260,8 @@
                 <select id="harvestArtistPreset"></select>
               </label>
             </div>
+            <button type="button" class="filter-trigger" id="rangeToggle" aria-expanded="false" aria-controls="rangePanel"><svg class="tool-art sky" viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M3 5h14M3 10h7m-7 5h4"/><g class="lens"><path class="line" d="m18 17 4 4"/><circle class="glass" cx="15" cy="14" r="5"/></g></svg> 筛选条件 <span id="rangeSummary"></span><i class="fold-arrow"></i></button>
+            <div class="fold" id="rangePanel" inert><div>
             <div class="harvest-form__row">
               <label class="harvest-field" for="harvestLimit">
                 <span title="每次向下滚动时加载多少条，不是总量上限">每批加载</span>
@@ -252,6 +286,7 @@
                 <input id="harvestExclude" type="text" spellcheck="false" placeholder="逗号分隔，例：monochrome, comic">
               </label>
             </div>
+            </div></div>
             <div class="harvest-form__row harvest-form__row--foot">
               <label class="harvest-field harvest-field--grow" for="harvestFolder">
                 <span>下载到</span>
@@ -267,11 +302,12 @@
             <header class="harvest-section__head">
               <div>
                 <strong id="harvestCandidateTitle">候选作品</strong>
+                <button type="button" class="text-button" id="jumpQueue" hidden>查看队列 ↑</button>
                 <span id="harvestCandidateMeta"></span>
               </div>
               <div class="harvest-section__actions">
                 <label class="harvest-zoom" title="缩略图大小">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h6v6H4Zm10 0h6v12h-6ZM4 14h6v4H4Z"/></svg>
+                  <svg class="tool-art violet" viewBox="0 0 24 24" aria-hidden="true"><rect class="enamel" x="2" y="3" width="9" height="10" rx="2"/><rect class="paper" x="2" y="15" width="9" height="6" rx="2"/><rect class="enamel column" x="13" y="3" width="9" height="18" rx="2"/></svg>
                   <input id="harvestZoom" type="range" min="110" max="360" step="10" value="150" aria-label="缩略图大小">
                 </label>
                 <select id="harvestQuality" class="harvest-quality" aria-label="缩略图画质"
@@ -326,27 +362,11 @@
             </section>
           </div>
 
-          <section id="harvestQueueSection" class="harvest-section" hidden>
-            <header class="harvest-section__head">
-              <div>
-                <strong>下载队列</strong>
-                <span id="harvestQueueMeta"></span>
-              </div>
-              <div class="harvest-section__actions">
-                <button id="harvestRetryButton" class="text-button" type="button" hidden>重试失败项</button>
-                <button id="harvestClearButton" class="text-button" type="button">清除已完成</button>
-                <button id="harvestCancelButton" class="button button--secondary" type="button" hidden>取消</button>
-              </div>
-            </header>
-            <div id="harvestQueueList" class="harvest-queue"></div>
-          </section>
 
           <div id="harvestEmpty" class="empty-state" hidden>
-            <div class="empty-state__icon">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="m8 10 4 4 4-4"/><rect x="3" y="17" width="18" height="4" rx="1"/></svg>
-            </div>
-            <h3>等你出题</h3>
-            <p>填个检索式开始找。已经在库里的会自动跳过，向下滚可以一直翻。</p>
+            <div class="mascot mascot--stage" data-mascot data-mood="perky"></div>
+            <h3>从标签或画师开始</h3>
+            <p>自动跳过已收录作品。点开图片查看大图，勾选后再入库。</p>
           </div>
         </div>
 
@@ -507,6 +527,20 @@
       </header>
 
       <form id="profileForm" class="drawer-body">
+        <section id="profileOverview" class="artist-overview"></section>
+        <div id="linkedFolders" class="linked-folders" hidden></div>
+        <div id="avatarOffer" class="avatar-offer" hidden>
+          <img id="avatarCandidate" alt="头像候选" hidden>
+          <span id="avatarMessage" role="status"></span>
+          <button id="avatarUse" type="button" class="button button--compact button--secondary" hidden>采用头像</button>
+          <button id="avatarDismiss" type="button" class="text-button">关闭</button>
+        </div>
+        <nav class="artist-jumps" aria-label="档案分区">
+          <button type="button" data-jump="profileCheckTitle"><svg class="tool-art sky" viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M3 5h14M3 10h7m-7 5h4"/><g class="lens"><path class="line" d="m18 17 4 4"/><circle class="glass" cx="15" cy="14" r="5"/></g></svg>检查</button>
+          <button type="button" data-jump="displayName"><svg class="tool-art violet" viewBox="0 0 24 24" aria-hidden="true"><g class="stack-back"><rect class="enamel" x="3" y="3" width="16" height="17" rx="3" transform="rotate(-10 11 12)"/></g><g class="stack-front"><rect class="paper" x="6" y="5" width="15" height="16" rx="3" transform="rotate(6 14 13)"/><circle class="ink" cx="13.5" cy="11" r="2.8"/><path class="ink" d="M8.5 17.6c0-5 10-5 10 0Z"/></g></svg>名称与别名</button>
+          <button type="button" data-jump="connectionsTitle"><svg class="tool-art rose" viewBox="0 0 24 24" aria-hidden="true"><path class="back" d="M2 10l8-7q2-2 4 0l8 7v9H2Z"/><g class="letter"><rect class="paper" x="5" y="6" width="14" height="11" rx="2"/><path class="rule" d="M9 9h6m-6 3h4"/></g><path class="enamel" d="M2 10l9 5q1 .6 2 0l9-5v8q0 3-3 3H5q-3 0-3-3Z"/></svg>平台身份</button>
+          <button type="button" data-jump="note"><svg class="tool-art honey" viewBox="0 0 24 24" aria-hidden="true"><rect class="enamel" x="4" y="3" width="16" height="18" rx="4"/><path class="shine" d="M8 9h8M8 14h5"/></svg>备注</button>
+        </nav>
         <section class="card-style-editor">
           <div class="section-heading">
             <div>
@@ -527,7 +561,7 @@
               <button type="button" data-card-editor-mode="theme">全局渐变</button>
             </div>
           </div>
-          <p id="cardEditorHint" class="field-hint">拖动画面调整取景，滚轮缩放；点击卡片左上头像可直接更换。</p>
+          <p id="cardEditorHint" class="field-hint">拖动作品窗调整取景，滚轮缩放；点击卡片上的头像可直接更换。</p>
 
           <div class="card-editor-panel" data-card-panel="background">
             <div class="card-style-actions">
@@ -560,7 +594,7 @@
 
           <div class="card-editor-panel" data-card-panel="avatar" hidden>
             <div class="panel-heading">
-              <div><strong>卡片头像</strong><span>头像预览与设置合并在卡片左上角。</span></div>
+              <div><strong>卡片头像</strong><span>头像预览与设置合并在卡片上。</span></div>
             </div>
             <div class="card-style-actions">
               <button id="avatarFromSelectionButton" class="text-button" type="button">使用 Eagle 选中图片</button>
@@ -659,7 +693,7 @@
           <div class="section-heading">
             <div>
               <span class="section-label">CONNECTIONS</span>
-              <h3>平台身份</h3>
+              <h3 id="connectionsTitle">平台身份</h3>
             </div>
             <span class="section-hint">连接信息保留来源与检查时间</span>
           </div>
@@ -743,6 +777,7 @@
   <script src="js/feedback.js"></script>
   <script src="js/dissolve.js"></script>
   <script src="js/tally.js"></script>
+  <script src="js/mascot.js"></script>
   <script src="js/plugin.js"></script>
 </body>
 </html>

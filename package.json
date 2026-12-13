@@ -1,10 +1,10 @@
 {
   "name": "eagle-artist-profile",
-  "version": "0.8.2",
+  "version": "0.11.0",
   "private": true,
   "description": "Artist library, platform identities, avatars and source update inbox for Eagle.",
   "scripts": {
-    "test": "node tests/core.test.js && node tests/store.test.js && node tests/connectors.test.js && node tests/harvest.test.js && node tests/automation.test.js && node tests/audit.test.js && node tests/ui-contract.test.js && node tests/feedback.test.js && node tests/dissolve.test.js && node tests/tally.test.js",
-    "check": "node --check js/core.js && node --check js/automation.js && node --check js/store.js && node --check js/connectors.js && node --check js/plugin.js && node --check js/inspector.js && node --check js/harvest.js && node --check js/audit.js && node --check js/feedback.js && node --check js/dissolve.js && node --check js/tally.js"
+    "test": "node tests/core.test.js && node tests/store.test.js && node tests/connectors.test.js && node tests/harvest.test.js && node tests/automation.test.js && node tests/audit.test.js && node tests/ui-contract.test.js && node tests/feedback.test.js && node tests/dissolve.test.js && node tests/tally.test.js && node tests/mascot.test.js",
+    "check": "node --check js/core.js && node --check js/automation.js && node --check js/store.js && node --check js/connectors.js && node --check js/plugin.js && node --check js/inspector.js && node --check js/harvest.js && node --check js/audit.js && node --check js/feedback.js && node --check js/dissolve.js && node --check js/tally.js && node --check js/mascot.js && node --check js/dev-eagle.js"
   }
 }

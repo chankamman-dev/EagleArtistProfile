@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="512" height="512">
+<title>墨团 · icon</title>
+<defs>
+  <linearGradient id="ink" x2=".25" y2="1"><stop stop-color="#50505c"/><stop offset=".45" stop-color="#272732"/><stop offset="1" stop-color="#161620"/></linearGradient>
+  <linearGradient id="pink" x2=".12" y2="1"><stop stop-color="#ffbbcf"/><stop offset=".45" stop-color="#ff85ab"/><stop offset="1" stop-color="#f45687"/></linearGradient>
+  <filter id="lift" x="-40%" y="-50%" width="180%" height="220%"><feDropShadow dy="5" stdDeviation="4" flood-color="#550928" flood-opacity=".24"/></filter>
+  <path id="spark" d="M0-20C3-7 6-4 18 0 6 3 3 6 0 20-3 6-6 3-18 0-6-4-3-7 0-20" fill="#fff9ef"/>
+</defs>
+<path d="M31 189 14 86Q13 68 30 68H87L108 84H227Q243 84 242 101L224 189Z" fill="#d43a69" stroke="#b62e56" stroke-width="4"/>
+<g id="head">
+  <path d="M38 107Q40 83 48 72L49 33Q49 18 62 24L99 43Q126 37 155 43L194 23Q207 17 207 33L208 71Q220 91 219 115C218 153 183 167 128 167S32 151 38 107Z" fill="url(#ink)" stroke="#191923" stroke-width="4"/>
+  <path d="M53 62 54 34Q54 25 62 29L98 48Q122 42 154 47Q125 37 99 43L62 24Q49 19 50 34Z" fill="#fff" opacity=".18"/>
+  <g id="eyes" fill="#fffaf0">
+    <ellipse cx="93" cy="102" rx="17" ry="23"/><ellipse cx="161" cy="102" rx="17" ry="23"/>
+
+  </g>
+    <path d="M174 43 198 30 198 68 186 62 174 74Z" fill="url(#pink)" stroke="#ffabc3" stroke-width="1.5"/>
+</g>
+<g id="pocket">
+  <path d="M17 158Q15 143 31 143H134C155 143 154 130 174 130H226Q243 130 240 147L231 210Q229 229 209 229H47Q27 229 25 210Z" fill="url(#pink)" stroke="#cc3f6f" stroke-width="4"/>
+  <path d="M20 159Q18 146 33 146H134C155 146 154 133 174 133H225Q238 133 237 146" fill="none" stroke="#ffd6e1" stroke-width="4"/>
+  <use href="#spark" transform="translate(128 185) scale(1.5)"/>
+</g>
+
+</svg>

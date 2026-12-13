@@ -217,6 +217,24 @@ function candidates(count) {
 }
 
 (async () => {
+  await asyncTest("追加批次与失败重试都保留入队时的目标文件夹", async () => {
+    const targets = [];
+    const queue = harvest.createDownloadQueue({
+      download: async (item, folderId) => {
+        targets.push(folderId);
+        if (targets.length === 1) throw new Error("offline");
+      }
+    });
+    const [first, second] = candidates(2);
+    queue.add([first], "A");
+    const running = queue.start();
+    queue.add([second], "B");
+    await running;
+    assert.strictEqual(queue.retryFailed(), 1);
+    await queue.start();
+    assert.deepStrictEqual(targets, ["A", "B", "A"]);
+  });
+
   await asyncTest("队列串行下载并汇报每条状态", async () => {
     const order = [];
     const queue = harvest.createDownloadQueue({

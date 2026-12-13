@@ -45,6 +45,15 @@ test("来源头像解析可注入页面读取器，登录受限平台不污染�
 });
 
 (async () => {
+  await test("头像只接受来源匹配的公开头像图片，拒绝站标和帖子图片", async () => {
+    const source = {platform:"x", profileUrl:"https://x.com/example"};
+    const url = "https://pbs.twimg.com/profile_images/123/a.jpg";
+    assert.strictEqual(await connectors.publicAvatar(source, async () => '<meta property="og:image" content="'+url+'">'), url);
+    for (const bad of ["https://pbs.twimg.com/media/a.jpg","https://other.example/profile_images/a.jpg","http://pbs.twimg.com/profile_images/a.jpg"]) {
+      assert.ok(!connectors.acceptsAvatar("x",bad));
+    }
+    await assert.rejects(connectors.publicAvatar(source, async () => "<html>Login</html>"));
+  });
   // 旧实现用 search[any_name_matches]=*query*，带通配符会让 Danbooru 全表扫描，
   // 实测三次里两次返回 500 ActiveRecord::QueryCanceled。
   // 现在改走官方索引接口 autocomplete，再按精确名取详情。

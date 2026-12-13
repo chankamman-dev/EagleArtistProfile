@@ -94,4 +94,54 @@ test("审计汇总不产生额外持久化实体", () => {
   });
 });
 
+const artist = { id:"a", displayName:"画师甲", folderIds:["owned"], aliases:["A Bee"],
+  identities:[{ platform:"danbooru", externalId:"25", canonicalName:"art_a", aliases:["甲别名"],
+    associatedUrls:["https://twitter.com/artist_A", "https://pixiv.net/users/77"] }] };
+
+test("匹配别名、画师标签和同一 X 账号，排除已关联文件夹", () => {
+  const result = audit.matchFolders([artist], [
+    {id:"1",name:"Ａ_bee"}, {id:"2",name:"art_a"},
+    {id:"3",name:"插图",description:"https://x.com/Artist_A/"},
+    {id:"owned",name:"art_a"}
+  ]);
+  assert.deepStrictEqual(result.get("a").map(s=>s.value), ["1","2","3"]);
+});
+
+test("同名或链接冲突时不推荐关联", () => {
+  const result = audit.matchFolders([artist,{id:"b", displayName:"B", aliases:["A Bee"]}], [
+    {id:"1",name:"a bee"}, {id:"2",name:"B",description:"https://x.com/artist_a"},
+    {id:"3",name:"art_a",description:"https://x.com/other"}
+  ]);
+  assert.strictEqual(result.size, 0);
+});
+
+test("忽略作品、登录和伪装主页，归一化公开账号", () => {
+  for (const url of ["https://x.com/a/status/1","https://x.com/login","https://notwitter.com/a","https://x.com@evil.com/a","https://pixiv.net/artworks/77"]) {
+    assert.strictEqual(audit.account(url), null);
+  }
+  assert.strictEqual(audit.account("https://twitter.com/ART_A?s=20"), "https://x.com/art_a");
+});
+
+test("确认的 Danbooru 身份提供可复查的别名和社媒建议，忽略关联可持久化", () => {
+  const matches = audit.matchFolders([artist], [{id:"2",name:"art_a"}]);
+  const result = audit.auditProfile({...artist,ignoredSuggestions:["folder:2"]}, [], [], matches);
+  assert.ok(result.suggestions.some(s=>s.value==="甲别名"));
+  assert.ok(result.suggestions.some(s=>s.value.profileUrl==="https://x.com/artist_a"));
+  assert.ok(!result.suggestions.some(s=>s.kind==="folder"));
+});
+
+test("冲突的关联账号不自动选头像，显式绑定优先", () => {
+  const dan = {...artist.identities[0], associatedUrls:["https://x.com/a","https://x.com/b"]};
+  assert.deepStrictEqual(audit.publicSources({identities:[dan]}), []);
+  const profile = {identities:[dan,{status:"confirmed",profileUrl:"https://twitter.com/c"}]};
+  assert.deepStrictEqual(audit.publicSources(profile).map(s=>s.profileUrl), ["https://x.com/c"]);
+});
+
+test("同一账号的 Twitter 与 X 链接不重复补全，冲突账号只提示核对", () => {
+  const profile = {id:"test", identities:[{platform:"x",profileUrl:"https://x.com/abc"}]};
+  const result = audit.auditProfile(profile,[{description:"https://twitter.com/Abc\nhttps://x.com/other"}],[]);
+  assert.ok(!result.suggestions.some(s=>s.kind==="identity"));
+  assert.ok(result.gaps.some(s=>s.kind==="conflict"));
+});
+
 console.log("audit tests passed");

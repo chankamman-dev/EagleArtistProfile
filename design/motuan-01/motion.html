@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>墨团 · 动作预览</title>
+<link rel="stylesheet" href="../../css/styles.css">
+<style>
+  body { display:grid; place-items:center; overflow:auto; background:var(--sidebar); color:var(--text); }
+  main { width:min(520px,95vw); padding:28px 12px; text-align:center; }
+  header, nav { display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; }
+  header { font-size:18px; font-weight:700; }
+  .mascot { width:min(220px,50vw); margin:32px auto 12px; }
+  p { margin:0 0 32px; color:var(--muted); }
+  button { background:var(--field); color:inherit; border:0; border-radius:30px; padding:10px 16px; cursor:pointer; }
+  button[aria-pressed=true] { background:var(--solid); color:var(--on-solid); }
+</style>
+<body data-theme="LIGHT">
+<main>
+  <header><img src="icon.svg" width="44" alt="">墨团 · 收藏家</header>
+  <div class="mascot" data-mood="idle"></div>
+  <p role="status"></p>
+  <nav aria-label="切换动作"></nav>
+  <button id="theme" style="margin-top:24px">切换明暗</button>
+</main>
+<script src="../../js/mascot.js"></script>
+<script>
+  const cat = document.querySelector(".mascot");
+  const api = window.ArtistLibraryMascot;
+  cat.innerHTML = api.markup();
+  const labels = {idle:"日常", perky:"待查看", busy:"检查", found:"发现新作", filing:"收画中", stored:"已入库", happy:"完成", oops:"失败", sleepy:"睡觉"};
+  const nav = document.querySelector("nav");
+  for (const [mood, label] of Object.entries(labels)) {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.onclick = () => {
+      cat.dataset.mood = mood;
+      document.querySelector("p").textContent = api.lineFor(mood, 3);
+      for (const item of nav.children) item.setAttribute("aria-pressed", String(item === button));
+    };
+    nav.append(button);
+  }
+  nav.firstChild.click();
+  document.getElementById("theme").onclick = () => {
+    const state = document.body.dataset;
+    state.theme = state.theme === "LIGHT" ? "DARK" : "LIGHT";
+  };
+</script>
+</body>
+</html>

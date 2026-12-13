@@ -269,12 +269,13 @@
       onChange(snapshot());
     }
 
-    function add(candidates) {
+    function add(candidates, folderId) {
       const existing = new Set(entries.map((entry) => entry.candidate.id));
       for (const candidate of Array.isArray(candidates) ? candidates : []) {
         if (!candidate || existing.has(candidate.id)) continue;
         existing.add(candidate.id);
-        entries.push({ candidate, status: "pending", error: "", startedAt: 0, finishedAt: 0 });
+        // 目标属于任务，不能在执行（或重试）时再读当前选择。
+        entries.push({ candidate, folderId, status: "pending", error: "", startedAt: 0, finishedAt: 0 });
       }
       emit();
       return snapshot();
@@ -285,7 +286,7 @@
       entry.startedAt = Date.now();
       emit();
       try {
-        await download(entry.candidate);
+        await download(entry.candidate, entry.folderId);
         entry.status = "done";
       } catch (error) {
         // 单条失败不中断整批：记录原因，最后统一汇报。
