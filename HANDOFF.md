@@ -1,7 +1,7 @@
 # 画师 Library — Agent 交接文档
 
 更新时间：2026-12-13
-插件目录：`G:\ai liabary\EagleArtistProfile`（2026-10-11 由 Codex 输出目录迁入）
+插件目录：仓库根目录（包含 manifest.json）
 插件 ID：`EARTISTV001`
 manifest 版本：`0.11.0`
 自动测试：153 项，`npm.cmd run check` 覆盖 js/ 下 13 个 JS 文件。
